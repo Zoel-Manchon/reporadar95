@@ -113,7 +113,7 @@ Parámetros de URL, útiles para demos y capturas: `?demo=1`, `&filter=pub|priv`
 ## Arquitectura
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Cliente["🖥️ Navegador"]
         UI["UI Windows 95<br/>HTML + CSS + JS sin dependencias"]
         ST[("sessionStorage /<br/>localStorage<br/>token del usuario")]
