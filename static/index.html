@@ -1,0 +1,543 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RepoRadar 95</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23008080'/><circle cx='8' cy='8' r='6' fill='%23000' stroke='%230f0'/><path d='M8 8 L13 4' stroke='%230f0' stroke-width='2'/></svg>">
+<style>
+  :root {
+    --face: #c0c0c0; --hi: #ffffff; --lo: #808080; --dk: #000000; --lt: #dfdfdf;
+    --desk: #008080; --navy: #000080; --sel: #000080;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--desk);
+    font: 11px "MS Sans Serif", "Microsoft Sans Serif", Tahoma, Geneva, sans-serif;
+    color: #000; overflow: hidden; user-select: none;
+  }
+  a { color: #0000ee; }
+  .raised { background: var(--face);
+    box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--lt), inset -2px -2px var(--lo), inset 2px 2px var(--hi); }
+  .sunken {
+    box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--lo), inset -2px -2px var(--lt), inset 2px 2px var(--dk); }
+  .shallow { box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--lo); }
+
+  /* desktop icons */
+  .icons { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 18px; }
+  .icon { width: 72px; text-align: center; color: #fff; cursor: default; }
+  .icon .img { font-size: 30px; line-height: 34px; filter: drop-shadow(1px 1px 0 #000); }
+  .icon span { display: inline-block; margin-top: 3px; padding: 0 2px; }
+  .icon.sel span { background: var(--sel); outline: 1px dotted #ff0; }
+
+  /* windows */
+  .win { position: absolute; padding: 3px; display: flex; flex-direction: column; }
+  .title {
+    height: 18px; flex: none; display: flex; align-items: center; padding: 0 2px 0 3px; gap: 4px;
+    background: linear-gradient(90deg, var(--navy), #1084d0); color: #fff; font-weight: bold; cursor: move;
+  }
+  .win.inactive .title { background: linear-gradient(90deg, #808080, #b5b5b5); color: #c0c0c0; }
+  .title .t { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbtn { width: 16px; height: 14px; padding: 0; border: 0; font: bold 9px/12px Tahoma, sans-serif; text-align: center; cursor: pointer; color: #000; }
+  .tbtn:active { box-shadow: inset 1px 1px var(--dk), inset -1px -1px var(--hi), inset 2px 2px var(--lo); }
+  .menubar { display: flex; padding: 2px 0; }
+  .menubar span { padding: 2px 7px; }
+  .menubar span:hover { background: var(--sel); color: #fff; }
+
+  .toolbar { display: flex; gap: 6px; align-items: center; padding: 4px 4px 6px; flex-wrap: wrap; }
+  button.b95 {
+    font: inherit; min-width: 75px; height: 23px; padding: 0 10px; border: 0; cursor: pointer; color: #000;
+    background: var(--face);
+    box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi), inset -2px -2px var(--lo), inset 2px 2px var(--lt);
+  }
+  button.b95:active, button.b95.on {
+    box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--dk), inset -2px -2px var(--lt), inset 2px 2px var(--lo);
+    padding-top: 1px;
+  }
+  button.b95.def { outline: 1px solid #000; }
+  button.b95:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
+  button.b95:disabled { color: var(--lo); text-shadow: 1px 1px var(--hi); cursor: default; }
+  .sep { width: 2px; height: 22px; box-shadow: inset 1px 0 var(--lo), inset -1px 0 var(--hi); }
+
+  input.txt { font: 12px "Courier New", monospace; height: 21px; padding: 2px 4px; border: 0; width: 100%; background: #fff; outline: none;
+    box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--lo), inset -2px -2px var(--lt), inset 2px 2px var(--dk); user-select: text; }
+  label.chk { display: flex; align-items: center; gap: 5px; }
+
+  fieldset { border: 0; margin: 6px 4px 4px; padding: 10px 8px 8px; position: relative;
+    box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--lo), inset -2px -2px var(--lo), inset 2px 2px var(--hi); }
+  legend { background: var(--face); padding: 0 3px; position: absolute; top: -7px; left: 6px; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+  .stat { background: #000; color: #00ff00; padding: 5px 7px; font-family: "Courier New", monospace; }
+  .stat .k { color: #00a800; font-size: 10px; }
+  .stat .v { font-size: 20px; font-weight: bold; letter-spacing: 1px; }
+  .stat .s { color: #00a800; font-size: 10px; }
+
+  .listwrap { flex: 1; margin: 4px; background: #fff; overflow: auto; padding: 2px; min-height: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th { position: sticky; top: 0; z-index: 1; text-align: left; font-weight: normal; padding: 2px 6px; white-space: nowrap; cursor: pointer;
+    background: var(--face);
+    box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi), inset -2px -2px var(--lo), inset 2px 2px var(--lt); }
+  th.num, td.num { text-align: right; }
+  td { padding: 1px 6px; white-space: nowrap; }
+  tr:hover td { background: #e8e8ff; }
+  tr.sel td { background: var(--sel); color: #fff; }
+  tr.flash td { animation: flash 1.6s steps(4); }
+  @keyframes flash { 0%,50% { background: #ffff00; color: #000 } }
+  .tag { display: inline-block; padding: 0 3px; font-size: 10px; border: 1px solid #000; color: #000; }
+  .tag.priv { background: #ffffe1; }
+  .tag.bot { background: #ff0000; color: #fff; border-color: #800000; }
+  .tag.na { background: #c0c0c0; }
+  .owner { color: #808080; }
+  tr.sel .owner { color: #c0c0ff; }
+  .ico { display: inline-block; width: 16px; }
+
+  .statusbar { display: flex; gap: 3px; padding: 2px 1px 0; flex: none; }
+  .statusbar > div { padding: 2px 4px; height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .statusbar .grow { flex: 1; }
+
+  .progress { width: 160px; height: 16px; padding: 2px; display: flex; gap: 2px; overflow: hidden; }
+  .progress i { width: 8px; height: 100%; background: var(--navy); flex: none; }
+
+  /* chart */
+  .chart { flex: 1; margin: 4px; background: #fff; padding: 10px 8px 4px 34px; position: relative; display: flex; align-items: flex-end; gap: 4px; min-height: 0; }
+  .chart .bar { flex: 1; position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+  .chart .bar .col { background: var(--navy); width: 100%; box-shadow: inset -1px -1px #000040, inset 1px 1px #4040c0; min-height: 1px; }
+  .chart .bar .col.u { background: #008080; box-shadow: inset -1px -1px #004040, inset 1px 1px #40c0c0; position: absolute; bottom: 0; left: 25%; width: 50%; }
+  .chart .bar .lbl { position: absolute; bottom: -16px; width: 100%; text-align: center; font-size: 10px; }
+  .chart .bar .val { text-align: center; font-size: 10px; margin-bottom: 1px; }
+  .chart .axis { position: absolute; left: 4px; top: 10px; bottom: 4px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: #808080; }
+  .legend95 { display: flex; gap: 12px; padding: 2px 6px 4px; }
+  .legend95 b { display: inline-block; width: 10px; height: 10px; border: 1px solid #000; vertical-align: -1px; margin-right: 3px; }
+
+  /* dialogs */
+  .modal-bg { position: fixed; inset: 0 0 28px 0; z-index: 5000; display: none; }
+  .modal-bg.open { display: block; }
+  .dlg-body { display: flex; gap: 12px; padding: 14px 12px 8px; }
+  .dlg-body .big { font-size: 32px; line-height: 32px; flex: none; }
+  .dlg-body p { margin: 0 0 8px; line-height: 1.35; }
+  .dlg-btns { display: flex; justify-content: center; gap: 6px; padding: 6px 0 8px; flex-wrap: wrap; }
+  .hint { color: #404040; font-size: 10px; }
+  .login-art { width: 70px; height: 70px; flex: none; background: #000; display: grid; place-items: center; position: relative; overflow: hidden; }
+  .login-art::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid #00a800;
+    background: repeating-radial-gradient(circle, transparent 0 9px, #004000 9px 10px); }
+  .login-art::after { content: ""; position: absolute; left: 50%; top: 50%; width: 27px; height: 2px; background: #00ff00; transform-origin: 0 50%;
+    animation: sweep 2.4s linear infinite; box-shadow: 0 0 6px #0f0; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+
+  /* taskbar */
+  .taskbar { position: fixed; left: 0; right: 0; bottom: 0; height: 28px; display: flex; align-items: center; gap: 4px; padding: 2px; z-index: 9999;
+    background: var(--face); box-shadow: inset 0 1px var(--lt), inset 0 2px var(--hi); }
+  .start { font-weight: bold; min-width: 0 !important; padding: 0 6px !important; display: flex; align-items: center; gap: 4px; }
+  .flag { display: grid; grid-template-columns: 6px 6px; gap: 1px; transform: skewY(-6deg); }
+  .flag i { width: 6px; height: 6px; display: block; }
+  .task { min-width: 150px !important; text-align: left; font-weight: bold; white-space: nowrap; overflow: hidden; }
+  .tray { margin-left: auto; padding: 0 8px; height: 22px; display: flex; align-items: center; gap: 8px; }
+  .tray img { width: 16px; height: 16px; image-rendering: pixelated; }
+  .led { width: 8px; height: 8px; border-radius: 50%; background: #004000; border: 1px solid #000; }
+  .led.on { background: #00ff00; }
+
+  .startmenu { position: fixed; left: 2px; bottom: 28px; width: 200px; display: none; z-index: 10000; padding: 3px; }
+  .startmenu.open { display: flex; }
+  .startmenu .side { width: 22px; background: linear-gradient(0deg, var(--navy), #1084d0); color: #c0c0c0; writing-mode: vertical-rl; transform: rotate(180deg); font: bold 15px Arial, sans-serif; padding: 6px 2px; }
+  .startmenu .side b { color: #fff; }
+  .startmenu ul { list-style: none; margin: 0; padding: 0; flex: 1; }
+  .startmenu li { padding: 7px 8px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .startmenu li:hover { background: var(--sel); color: #fff; }
+  .startmenu hr { border: 0; height: 2px; box-shadow: inset 0 1px var(--lo), inset 0 -1px var(--hi); margin: 2px; }
+  .demo-banner { background: #ffffe1; border: 1px solid #000; padding: 2px 6px; margin: 0 4px 2px; display: none; }
+</style>
+</head>
+<body>
+
+<div class="icons">
+  <div class="icon" data-open="wMain"><div class="img">📡</div><span>RepoRadar</span></div>
+  <div class="icon" data-open="wChart"><div class="img">📊</div><span>Gráfico</span></div>
+  <div class="icon" data-open="wAbout"><div class="img">📝</div><span>Léame.txt</span></div>
+</div>
+
+<!-- main window -->
+<div class="win raised" id="wMain" style="left:100px; top:12px; width:min(920px, calc(100vw - 110px)); height:min(600px, calc(100vh - 52px));">
+  <div class="title"><span>📡</span><span class="t" id="mainTitle">RepoRadar 95</span>
+    <button class="tbtn raised" data-min aria-label="Minimizar">_</button><button class="tbtn raised" data-max aria-label="Maximizar">□</button><button class="tbtn raised" data-close aria-label="Cerrar">✕</button></div>
+  <div class="menubar"><span><u>A</u>rchivo</span><span><u>V</u>er</span><span><u>H</u>erramientas</span><span><u>A</u>yuda</span></div>
+  <div class="toolbar">
+    <button class="b95" id="btnRefresh">🔄 Actualizar</button>
+    <div class="sep"></div>
+    <button class="b95 on" data-filter="all">Todos</button>
+    <button class="b95" data-filter="pub">Públicos</button>
+    <button class="b95" data-filter="priv">Privados</button>
+    <div class="sep"></div>
+    <button class="b95" id="btnChart">📊 Gráfico</button>
+    <button class="b95" id="btnLogout">🔑 Cambiar cuenta</button>
+  </div>
+  <div class="demo-banner" id="demoBanner">⚠ <b>Modo demo:</b> datos inventados. Conéctate con tu token para ver tus repos.</div>
+
+  <fieldset>
+    <legend id="legendStats">Resumen (últimos 14 días)</legend>
+    <div class="stats">
+      <div class="stat sunken"><div class="k">CLONES</div><div class="v" id="sClones">----</div><div class="s" id="sClonesSub">&nbsp;</div></div>
+      <div class="stat sunken"><div class="k">CLONADORES ÚNICOS</div><div class="v" id="sUniq">----</div><div class="s">rango real: mín – máx</div></div>
+      <div class="stat sunken"><div class="k">VISITAS WEB</div><div class="v" id="sViews">----</div><div class="s" id="sViewsSub">&nbsp;</div></div>
+      <div class="stat sunken"><div class="k">PROBABLES BOTS</div><div class="v" id="sBots">----</div><div class="s">repos: únicos ≫ visitas</div></div>
+    </div>
+  </fieldset>
+
+  <div class="listwrap sunken">
+    <table>
+      <thead><tr>
+        <th data-sort="name">Repositorio</th>
+        <th data-sort="private">Tipo</th>
+        <th class="num" data-sort="clones">Clones</th>
+        <th class="num" data-sort="clone_uniques">Únicos</th>
+        <th class="num" data-sort="views">Visitas</th>
+        <th class="num" data-sort="view_uniques">Visit. únicos</th>
+        <th data-sort="trend">Últimos 14 días</th>
+        <th data-sort="bot">Nota</th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="8">Esperando conexión con GitHub...</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="statusbar">
+    <div class="shallow grow" id="stMsg">Listo.</div>
+    <div class="shallow" id="stCount">0 objetos</div>
+    <div class="shallow" id="stRate" title="Peticiones a la API de GitHub que te quedan esta hora">API: --</div>
+    <div class="shallow progress" id="prog"></div>
+    <div class="shallow" id="stNext">--</div>
+  </div>
+</div>
+
+<!-- chart window -->
+<div class="win raised inactive" id="wChart" style="right:16px; bottom:44px; width:min(520px, calc(100vw - 30px)); height:300px; display:none;">
+  <div class="title"><span>📊</span><span class="t" id="chartTitle">Gráfico - Clones por día</span>
+    <button class="tbtn raised" data-min aria-label="Minimizar">_</button><button class="tbtn raised" data-close aria-label="Cerrar">✕</button></div>
+  <div class="chart sunken" id="chart"></div>
+  <div style="height:16px"></div>
+  <div class="legend95"><span><b style="background:#000080"></b>Clones</span><span><b style="background:#008080"></b>Únicos (suma por repo)</span><span class="hint">Pincha un repo de la lista para verlo solo.</span></div>
+</div>
+
+<!-- about -->
+<div class="win raised inactive" id="wAbout" style="left:calc(50% - 200px); top:120px; width:400px; display:none;">
+  <div class="title"><span>📝</span><span class="t">Léame.txt</span><button class="tbtn raised" data-close aria-label="Cerrar">✕</button></div>
+  <div class="dlg-body"><div class="big">ℹ️</div><div>
+    <p><b>RepoRadar 95</b> v1.0</p>
+    <p>Muestra quién clona y visita tus repos de GitHub, con la API oficial de tráfico.</p>
+    <p>• GitHub solo guarda los últimos <b>14 días</b>.<br>
+    • Solo hay datos de repos donde tienes <b>permiso de escritura</b>.<br>
+    • Los únicos son <b>por repo</b>: entre repos no se pueden cruzar, por eso se muestra un rango.<br>
+    • “Bot?” = muchos clonadores únicos y casi nadie mirando la web.<br>
+    • Tu token no se guarda en el servidor: solo viaja en cada petición.</p>
+  </div></div>
+  <div class="dlg-btns"><button class="b95" data-close>Aceptar</button></div>
+</div>
+
+<!-- login -->
+<div class="modal-bg" id="loginBg">
+  <div class="win raised" id="wLogin" style="left:calc(50% - 215px); top:calc(50% - 170px); width:430px;">
+    <div class="title"><span>🔑</span><span class="t">Conectar con GitHub</span></div>
+    <form id="loginForm" autocomplete="off">
+      <div class="dlg-body">
+        <div class="login-art sunken"></div>
+        <div style="flex:1">
+          <p>Escribe un <b>token de acceso personal</b> de GitHub para ver el tráfico de <b>tus</b> repositorios.</p>
+          <p class="hint">Token clásico con permiso <code>repo</code> (o <code>public_repo</code> si solo quieres los públicos), o un token fine-grained con <i>Administration: Read-only</i>.
+            <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=RepoRadar%2095" target="_blank" rel="noopener">Crear token</a></p>
+          <label for="tokenInput">Token:</label>
+          <input class="txt" id="tokenInput" type="password" spellcheck="false" placeholder="ghp_... o github_pat_...">
+          <p style="margin-top:6px"><label class="chk"><input type="checkbox" id="rememberChk"> Recordar en este equipo</label></p>
+        </div>
+      </div>
+      <div class="dlg-btns">
+        <button class="b95 def" type="submit">Conectar</button>
+        <button class="b95" type="button" id="btnLocal" style="display:none">Usar sesión de gh</button>
+        <button class="b95" type="button" id="btnDemo">Ver demo</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- error dialog -->
+<div class="modal-bg" id="errBg">
+  <div class="win raised" style="left:calc(50% - 170px); top:calc(50% - 80px); width:340px;">
+    <div class="title"><span class="t">RepoRadar 95</span></div>
+    <div class="dlg-body"><div class="big">❌</div><p id="errMsg" style="margin-top:6px"></p></div>
+    <div class="dlg-btns"><button class="b95 def" id="errOk">Aceptar</button></div>
+  </div>
+</div>
+
+<!-- start menu -->
+<div class="startmenu raised" id="startMenu">
+  <div class="side"><b>RepoRadar</b>95</div>
+  <ul>
+    <li data-open="wMain">📡 RepoRadar</li>
+    <li data-open="wChart">📊 Gráfico</li>
+    <li data-open="wAbout">📝 Léame</li>
+    <hr>
+    <li id="miRefresh">🔄 Actualizar ahora</li>
+    <li id="miLogout">🔑 Cerrar sesión...</li>
+  </ul>
+</div>
+
+<div class="taskbar">
+  <button class="b95 start" id="btnStart"><span class="flag"><i style="background:#f00"></i><i style="background:#0a0"></i><i style="background:#00f"></i><i style="background:#ff0"></i></span>Inicio</button>
+  <div class="sep"></div>
+  <button class="b95 task on" data-task="wMain">📡 RepoRadar 95</button>
+  <button class="b95 task" data-task="wChart">📊 Gráfico</button>
+  <div class="tray shallow"><span class="led" id="led" title="Actividad"></span><img id="avatar" alt="" hidden><span id="who"></span><span id="clock">--:--</span></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const params = new URLSearchParams(location.search);
+const FILTER_NAME = {all: 'todos', pub: 'públicos', priv: 'privados'};
+
+let auth = null;            // {mode: 'token'|'local'|'demo', token?}
+let data = null, filter = 'all', sortKey = 'clones', sortDir = -1, selected = null;
+let loading = false, nextAt = 0, lastUpdated = 0, pollTimer = null;
+const prev = new Map();
+
+/* ---------- window manager ---------- */
+let z = 10;
+function focusWin(w) {
+  $$('.win').forEach(x => x.closest('.modal-bg') || x.classList.add('inactive'));
+  w.classList.remove('inactive'); w.style.zIndex = ++z; w.style.display = 'flex';
+  $$('.task').forEach(t => t.classList.toggle('on', t.dataset.task === w.id));
+}
+$$('.win').forEach(w => {
+  w.addEventListener('mousedown', () => focusWin(w));
+  const t = w.querySelector('.title');
+  t.addEventListener('mousedown', e => {
+    if (e.target.closest('button') || w.dataset.max) return;
+    const r = w.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+    w.style.right = w.style.bottom = 'auto';
+    const mv = ev => { w.style.left = Math.max(-200, ev.clientX - sx) + 'px'; w.style.top = Math.max(0, ev.clientY - sy) + 'px'; };
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  });
+  w.querySelectorAll('[data-close]').forEach(b => b.onclick = e => { e.stopPropagation(); w.style.display = 'none'; });
+  w.querySelectorAll('[data-min]').forEach(b => b.onclick = e => { e.stopPropagation(); w.style.display = 'none'; $$('.task').forEach(t => t.dataset.task === w.id && t.classList.remove('on')); });
+  w.querySelectorAll('[data-max]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    if (w.dataset.max) { Object.assign(w.style, JSON.parse(w.dataset.max)); delete w.dataset.max; }
+    else { w.dataset.max = JSON.stringify({left: w.style.left, top: w.style.top, width: w.style.width, height: w.style.height});
+           Object.assign(w.style, {left: '0', top: '0', width: '100vw', height: 'calc(100vh - 28px)'}); }
+  });
+});
+const openWin = id => { const w = document.getElementById(id); focusWin(w); if (id === 'wChart') drawChart(); };
+$$('.task').forEach(t => t.onclick = () => {
+  const w = document.getElementById(t.dataset.task);
+  if (w.style.display !== 'none' && !w.classList.contains('inactive')) { w.style.display = 'none'; t.classList.remove('on'); }
+  else openWin(t.dataset.task);
+});
+$$('.icon').forEach(i => {
+  i.onclick = () => { $$('.icon').forEach(x => x.classList.remove('sel')); i.classList.add('sel'); };
+  i.ondblclick = () => openWin(i.dataset.open);
+});
+$('#btnStart').onclick = e => { e.stopPropagation(); $('#startMenu').classList.toggle('open'); $('#btnStart').classList.toggle('on'); };
+document.addEventListener('click', () => { $('#startMenu').classList.remove('open'); $('#btnStart').classList.remove('on'); });
+$$('#startMenu [data-open]').forEach(li => li.onclick = () => openWin(li.dataset.open));
+$('#btnChart').onclick = () => openWin('wChart');
+
+setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}); }, 1000);
+
+/* ---------- dialogs ---------- */
+function showError(msg) { $('#errMsg').textContent = msg; $('#errBg').classList.add('open'); $('#errOk').focus(); }
+$('#errOk').onclick = () => $('#errBg').classList.remove('open');
+
+function showLogin() {
+  $('#loginBg').classList.add('open');
+  setTimeout(() => $('#tokenInput').focus(), 50);
+}
+function hideLogin() { $('#loginBg').classList.remove('open'); }
+
+/* ---------- auth ---------- */
+function saveAuth(a, remember) {
+  sessionStorage.removeItem('rr95'); localStorage.removeItem('rr95');
+  if (a) (remember ? localStorage : sessionStorage).setItem('rr95', JSON.stringify(a));
+}
+function loadAuth() {
+  try { return JSON.parse(sessionStorage.getItem('rr95') || localStorage.getItem('rr95') || 'null'); } catch { return null; }
+}
+function headers() {
+  if (!auth) return {};
+  if (auth.mode === 'token') return {Authorization: 'Bearer ' + auth.token};
+  return {'X-RepoRadar-Mode': auth.mode};
+}
+async function connect(a, remember) {
+  auth = a; data = null; lastUpdated = 0; selected = null; prev.clear();
+  const ok = await poll(false, true);
+  if (ok) { saveAuth(a, remember); hideLogin(); focusWin($('#wMain')); }
+  else { auth = null; }
+  return ok;
+}
+function logout() {
+  auth = null; data = null; saveAuth(null); clearTimeout(pollTimer);
+  $('#rows').innerHTML = '<tr><td colspan="8">Esperando conexión con GitHub...</td></tr>';
+  $('#mainTitle').textContent = 'RepoRadar 95';
+  $('#who').textContent = ''; $('#avatar').hidden = true; $('#demoBanner').style.display = 'none';
+  ['#sClones', '#sUniq', '#sViews', '#sBots'].forEach(s => $(s).textContent = '----');
+  $('#chart').innerHTML = ''; $('#stMsg').textContent = 'Sesión cerrada.'; $('#stRate').textContent = 'API: --';
+  $('#tokenInput').value = '';
+  showLogin();
+}
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const token = $('#tokenInput').value.trim();
+  if (!token) return showError('Escribe un token de GitHub, usa la sesión de gh o mira la demo.');
+  if (await connect({mode: 'token', token}, $('#rememberChk').checked)) $('#tokenInput').value = '';
+};
+$('#btnDemo').onclick = () => connect({mode: 'demo'}, false);
+$('#btnLocal').onclick = () => connect({mode: 'local'}, true);
+$('#btnLogout').onclick = logout;
+$('#miLogout').onclick = logout;
+
+/* ---------- data ---------- */
+const isBot = r => !r.private && r.clone_uniques >= 5 && r.view_uniques <= Math.max(1, r.clone_uniques / 8);
+function last14() {
+  const out = [], d = new Date(); d.setUTCHours(0, 0, 0, 0);
+  for (let i = 13; i >= 0; i--) out.push(new Date(d - i * 864e5).toISOString().slice(0, 10));
+  return out;
+}
+function spark(r) {
+  const m = new Map(r.clone_days.map(x => [x.timestamp.slice(0, 10), x.count]));
+  const vals = last14().map(d => m.get(d) || 0), max = Math.max(1, ...vals);
+  return '<span style="display:inline-flex;align-items:flex-end;gap:1px;height:12px">' +
+    vals.map(v => `<i style="display:block;width:4px;height:${Math.max(1, Math.round(v / max * 12))}px;background:${v ? '#000080' : '#c0c0c0'}"></i>`).join('') + '</span>';
+}
+const visible = () => !data ? [] : data.repos.filter(r => filter === 'all' || (filter === 'pub' ? !r.private : r.private));
+const recent = r => r.clone_days.slice(-3).reduce((s, d) => s + d.count, 0);
+
+function render() {
+  if (!data) return;
+  const u = data.user;
+  $('#mainTitle').textContent = `RepoRadar 95 - @${u.login}` + (data.demo ? ' (demo)' : '');
+  $('#who').textContent = '@' + u.login;
+  if (u.avatar_url) { $('#avatar').src = u.avatar_url + '&s=32'; $('#avatar').hidden = false; } else $('#avatar').hidden = true;
+  $('#demoBanner').style.display = data.demo ? 'block' : 'none';
+
+  const rs = visible().slice().sort((a, b) => {
+    let x = a[sortKey], y = b[sortKey];
+    if (sortKey === 'bot') { x = isBot(a); y = isBot(b); }
+    if (sortKey === 'trend') { x = recent(a); y = recent(b); }
+    return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
+  });
+  const sum = k => rs.reduce((s, r) => s + r[k], 0);
+  const uMax = sum('clone_uniques'), uMin = Math.max(0, ...rs.map(r => r.clone_uniques));
+  $('#sClones').textContent = sum('clones');
+  $('#sClonesSub').textContent = `${rs.filter(r => r.clones).length} de ${rs.length} repos clonados`;
+  $('#sUniq').textContent = rs.length ? (uMin === uMax ? uMin : `${uMin}–${uMax}`) : '0';
+  $('#sViews').textContent = sum('views');
+  $('#sViewsSub').textContent = `${sum('view_uniques')} visitantes (suma)`;
+  $('#sBots').textContent = rs.filter(isBot).length;
+  $('#legendStats').textContent = 'Resumen (últimos 14 días) - ' + FILTER_NAME[filter];
+
+  $('#rows').innerHTML = rs.length ? rs.map(r => {
+    const p = prev.get(r.name);
+    const changed = p && (p.clones !== r.clones || p.views !== r.views || p.clone_uniques !== r.clone_uniques);
+    const [owner, short] = r.name.split('/');
+    const label = r.owned ? esc(short) : `<span class="owner">${esc(owner)}/</span>${esc(short)}`;
+    const note = r.no_access ? '<span class="tag na" title="El token no tiene permiso para leer el tráfico de este repo">Sin acceso</span>'
+               : isBot(r) ? '<span class="tag bot">Bot?</span>' : '';
+    return `<tr data-name="${esc(r.name)}" class="${selected === r.name ? 'sel' : ''} ${changed ? 'flash' : ''}">
+      <td><span class="ico">${r.private ? '🔒' : '📁'}</span>${label}</td>
+      <td>${r.private ? '<span class="tag priv">Privado</span>' : 'Público'}${r.fork ? ' (fork)' : ''}</td>
+      <td class="num">${r.clones}</td><td class="num">${r.clone_uniques}</td>
+      <td class="num">${r.views}</td><td class="num">${r.view_uniques}</td>
+      <td>${spark(r)}</td><td>${note}</td></tr>`;
+  }).join('') : '<tr><td colspan="8">No hay repos con permiso de escritura en esta cuenta.</td></tr>';
+  $$('#rows tr[data-name]').forEach(tr => tr.onclick = () => { selected = selected === tr.dataset.name ? null : tr.dataset.name; render(); });
+  $('#stCount').textContent = `${rs.length} objeto(s)` + (data.truncated ? ' (límite alcanzado)' : '');
+  $('#stRate').textContent = 'API: ' + (data.rate_remaining ?? '--');
+  $$('th').forEach(th => th.textContent = th.textContent.replace(/ [▲▼]$/, '') + (th.dataset.sort === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''));
+  drawChart();
+}
+
+function drawChart() {
+  if (!data) return;
+  const src = selected ? data.repos.filter(r => r.name === selected) : visible();
+  $('#chartTitle').textContent = 'Gráfico - Clones por día - ' + (selected ? selected.split('/')[1] : FILTER_NAME[filter]);
+  const days = last14(), c = new Map(), u = new Map();
+  src.forEach(r => r.clone_days.forEach(d => { const k = d.timestamp.slice(0, 10); c.set(k, (c.get(k) || 0) + d.count); u.set(k, (u.get(k) || 0) + d.uniques); }));
+  const max = Math.max(1, ...days.map(d => c.get(d) || 0));
+  $('#chart').innerHTML = `<div class="axis"><span>${max}</span><span>${Math.round(max / 2)}</span><span>0</span></div>` +
+    days.map(d => {
+      const cv = c.get(d) || 0, uv = u.get(d) || 0;
+      return `<div class="bar" title="${d}: ${cv} clones, ${uv} únicos"><div class="val">${cv || ''}</div>
+        <div class="col" style="height:calc(${cv / max * 100}% - 14px)"></div>
+        <div class="col u" style="height:calc(${uv / max * 100}% - 14px)"></div>
+        <div class="lbl">${d.slice(8)}</div></div>`;
+    }).join('');
+}
+
+$$('[data-filter]').forEach(b => b.onclick = () => {
+  filter = b.dataset.filter; selected = null;
+  $$('[data-filter]').forEach(x => x.classList.toggle('on', x === b)); render();
+});
+$$('th').forEach(th => th.onclick = () => {
+  const k = th.dataset.sort; if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = k === 'name' ? 1 : -1; } render();
+});
+
+/* ---------- progress + polling ---------- */
+function setLoading(on) {
+  loading = on; $('#led').classList.toggle('on', on); $('#btnRefresh').disabled = on;
+  $('#prog').innerHTML = on ? '<i></i>'.repeat(17) : '';
+}
+let blink = 0;
+setInterval(() => {
+  if (loading) { const n = blink++ % 18; $$('#prog i').forEach((i, k) => i.style.visibility = k <= n ? 'visible' : 'hidden'); }
+  const s = Math.max(0, Math.round((nextAt - Date.now()) / 1000));
+  $('#stNext').textContent = loading ? 'Leyendo GitHub...' : data ? `Próximo: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '--';
+}, 250);
+
+async function poll(force = false, interactive = false) {
+  if (!auth || loading) return false;
+  clearTimeout(pollTimer);
+  setLoading(true);
+  $('#stMsg').textContent = data ? 'Actualizando...' : 'Leyendo tus repos de GitHub (puede tardar unos segundos)...';
+  try {
+    const r = await fetch('/api/stats' + (force ? '?force=1' : ''), {headers: headers(), cache: 'no-store'});
+    const d = await r.json().catch(() => ({error: 'respuesta inválida del servidor'}));
+    if (!r.ok) {
+      if (interactive || r.status === 401) { showError('No se pudo conectar: ' + (d.error || r.status)); if (r.status === 401 && !interactive) logout(); }
+      $('#stMsg').textContent = '⚠ ' + (d.error || 'error ' + r.status);
+      return false;
+    }
+    if (d.updated_at !== lastUpdated) {
+      if (data) data.repos.forEach(x => prev.set(x.name, x));
+      data = d; lastUpdated = d.updated_at; render(); setTimeout(() => prev.clear(), 2000);
+    }
+    nextAt = Date.now() + d.next_refresh_secs * 1000;
+    $('#stMsg').textContent = (d.demo ? 'Datos de demostración' : 'Datos de GitHub') + ' de las ' + new Date(d.updated_at * 1000).toLocaleTimeString('es-ES');
+    return true;
+  } catch {
+    $('#stMsg').textContent = '⚠ Sin conexión con el servidor';
+    if (interactive) showError('Sin conexión con el servidor de RepoRadar.');
+    return false;
+  } finally {
+    setLoading(false);
+    if (auth) pollTimer = setTimeout(() => poll(), Math.max(5000, nextAt - Date.now() + 1000));
+  }
+}
+const refreshNow = () => poll(true, true);
+$('#btnRefresh').onclick = refreshNow;
+$('#miRefresh').onclick = refreshNow;
+
+/* ---------- boot ---------- */
+(async () => {
+  focusWin($('#wMain'));
+  try { const cfg = await (await fetch('/api/config')).json(); if (cfg.local_gh) $('#btnLocal').style.display = ''; } catch {}
+  // Parámetros útiles para capturas: ?demo=1&filter=pub&chart=1&select=nombre
+  if (params.get('filter') in FILTER_NAME) { filter = params.get('filter'); $$('[data-filter]').forEach(x => x.classList.toggle('on', x.dataset.filter === filter)); }
+  const saved = params.has('demo') ? {mode: 'demo'} : loadAuth();
+  if (saved && await connect(saved, !!localStorage.getItem('rr95'))) {
+    if (params.get('select')) { selected = data.repos.find(r => r.name.endsWith('/' + params.get('select')))?.name ?? null; render(); }
+    if (params.has('chart')) openWin('wChart');
+  } else showLogin();
+})();
+</script>
+</body>
+</html>
