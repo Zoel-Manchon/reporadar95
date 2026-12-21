@@ -42,8 +42,13 @@
   .tbtn { width: 16px; height: 14px; padding: 0; border: 0; font: bold 9px/12px Tahoma, sans-serif; text-align: center; cursor: pointer; color: #000; }
   .tbtn:active { box-shadow: inset 1px 1px var(--dk), inset -1px -1px var(--hi), inset 2px 2px var(--lo); }
   .menubar { display: flex; padding: 2px 0; }
-  .menubar span { padding: 2px 7px; }
-  .menubar span:hover { background: var(--sel); color: #fff; }
+  .menu { position: relative; }
+  .menu button { display: block; font: inherit; color: inherit; background: none; border: 0; padding: 2px 7px; text-align: left; white-space: nowrap; cursor: default; }
+  .menu button:hover, .menu button:focus-visible, .menu.open > button { background: var(--sel); color: #fff; outline: none; }
+  .menu > div { position: absolute; top: 100%; left: 0; z-index: 5; min-width: 100px; padding: 3px; display: none; }
+  .menu.open > div { display: block; }
+  .menu > div button { position: relative; width: 100%; padding: 4px 20px; }
+  .menu [aria-checked=true]::before { content: "•"; position: absolute; left: 8px; }
 
   .toolbar { display: flex; gap: 6px; align-items: center; padding: 4px 4px 6px; flex-wrap: wrap; }
   button.b95 {
@@ -92,6 +97,11 @@
   .owner { color: #808080; }
   tr.sel .owner { color: #c0c0ff; }
   .ico { display: inline-block; width: 16px; }
+  .spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; }
+  .spark i { width: 4px; background: #c0c0c0; }
+  .spark i.on { background: var(--navy); }
+  tr.sel .spark i { background: #8080c0; }
+  tr.sel .spark i.on { background: #fff; }
 
   .statusbar { display: flex; gap: 3px; padding: 2px 1px 0; flex: none; }
   .statusbar > div { padding: 2px 4px; height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -107,7 +117,7 @@
   .chart .bar .col.u { background: #008080; box-shadow: inset -1px -1px #004040, inset 1px 1px #40c0c0; position: absolute; bottom: 0; left: 25%; width: 50%; }
   .chart .bar .lbl { position: absolute; bottom: -16px; width: 100%; text-align: center; font-size: 10px; }
   .chart .bar .val { text-align: center; font-size: 10px; margin-bottom: 1px; }
-  .chart .axis { position: absolute; left: 4px; top: 10px; bottom: 4px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: #808080; }
+  .chart .axis { position: absolute; left: 4px; top: 18px; bottom: 1px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: #808080; }
   .legend95 { display: flex; gap: 12px; padding: 2px 6px 4px; }
   .legend95 b { display: inline-block; width: 10px; height: 10px; border: 1px solid #000; vertical-align: -1px; margin-right: 3px; }
 
@@ -161,7 +171,23 @@
 <div class="win raised" id="wMain" style="left:100px; top:12px; width:min(920px, calc(100vw - 110px)); height:min(600px, calc(100vh - 52px));">
   <div class="title"><span>📡</span><span class="t" id="mainTitle">RepoRadar 95</span>
     <button class="tbtn raised" data-min aria-label="Minimizar">_</button><button class="tbtn raised" data-max aria-label="Maximizar">□</button><button class="tbtn raised" data-close aria-label="Cerrar">✕</button></div>
-  <div class="menubar"><span><u>A</u>rchivo</span><span><u>V</u>er</span><span><u>H</u>erramientas</span><span><u>A</u>yuda</span></div>
+  <div class="menubar" role="menubar" aria-label="Menú principal">
+    <div class="menu" role="none"><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><u>A</u>rchivo</button>
+      <div class="raised" role="menu" aria-label="Archivo">
+        <button type="button" role="menuitem" tabindex="-1" id="mbRefresh">Actualizar ahora</button>
+        <button type="button" role="menuitem" tabindex="-1" id="mbLogout">Cambiar cuenta...</button></div></div>
+    <div class="menu" role="none"><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><u>V</u>er</button>
+      <div class="raised" role="menu" aria-label="Ver">
+        <button type="button" role="menuitemradio" tabindex="-1" data-filter="all" aria-checked="true">Todos</button>
+        <button type="button" role="menuitemradio" tabindex="-1" data-filter="pub" aria-checked="false">Públicos</button>
+        <button type="button" role="menuitemradio" tabindex="-1" data-filter="priv" aria-checked="false">Privados</button></div></div>
+    <div class="menu" role="none"><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><u>H</u>erramientas</button>
+      <div class="raised" role="menu" aria-label="Herramientas">
+        <button type="button" role="menuitem" tabindex="-1" data-open="wChart">Gráfico</button></div></div>
+    <div class="menu" role="none"><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><u>A</u>yuda</button>
+      <div class="raised" role="menu" aria-label="Ayuda">
+        <button type="button" role="menuitem" tabindex="-1" data-open="wAbout">Léame</button></div></div>
+  </div>
   <div class="toolbar">
     <button class="b95" id="btnRefresh">🔄 Actualizar</button>
     <div class="sep"></div>
@@ -339,8 +365,42 @@ $$('.icon').forEach(i => {
 });
 $('#btnStart').onclick = e => { e.stopPropagation(); $('#startMenu').classList.toggle('open'); $('#btnStart').classList.toggle('on'); };
 document.addEventListener('click', () => { $('#startMenu').classList.remove('open'); $('#btnStart').classList.remove('on'); });
-$$('#startMenu [data-open]').forEach(li => li.onclick = () => openWin(li.dataset.open));
+$$('#startMenu [data-open], .menu [data-open]').forEach(li => li.onclick = () => openWin(li.dataset.open));
 $('#btnChart').onclick = () => openWin('wChart');
+
+/* ---------- menu bar ---------- */
+const menus = $$('.menu'), titleOf = m => m.querySelector('button');
+const opened = () => menus.find(m => m.classList.contains('open'));
+let hovered = null;   // menú recién abierto al pasar el ratón: el primer clic en su título no debe cerrarlo
+function openMenu(m) {   // null los cierra todos
+  menus.forEach(x => { x.classList.toggle('open', x === m); titleOf(x).setAttribute('aria-expanded', x === m); });
+}
+menus.forEach((m, n) => {
+  const title = titleOf(m), items = [...m.querySelectorAll('[role=menu] button')];
+  title.tabIndex = n ? -1 : 0;   // toda la barra es una sola parada de tabulador; dentro se usan las flechas
+  title.onclick = e => {
+    openMenu(opened() === m && hovered !== m ? null : m); hovered = null;
+    if (!e.detail && opened()) items[0].focus();
+  };
+  // Como en Windows: con un menú abierto, basta pasar el ratón por otro título para cambiar.
+  m.onpointerenter = e => { if (e.pointerType === 'mouse' && opened() && opened() !== m) { openMenu(m); hovered = m; title.focus(); } };
+  items.forEach(b => b.addEventListener('click', () => { openMenu(null); title.focus(); }));
+  m.onkeydown = e => {
+    const at = items.indexOf(document.activeElement), len = items.length;
+    if (e.key === 'Tab') return openMenu(null);
+    if (e.key === 'Escape') { openMenu(null); title.focus(); }
+    else if (e.key === 'ArrowDown') { openMenu(m); items[(at + 1) % len].focus(); }
+    else if (e.key === 'ArrowUp') { openMenu(m); items[at < 1 ? len - 1 : at - 1].focus(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const next = menus.at((n + (e.key === 'ArrowRight' ? 1 : -1)) % menus.length);
+      if (opened()) openMenu(next);
+      menus.forEach(x => titleOf(x).tabIndex = x === next ? 0 : -1);
+      titleOf(next).focus();
+    } else return;
+    e.preventDefault();
+  };
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.menubar')) openMenu(null); });
 
 setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}); }, 1000);
 
@@ -365,8 +425,16 @@ function loadAuth() {
 function headers() {
   if (!auth) return {};
   if (auth.mode === 'token') return {Authorization: 'Bearer ' + auth.token};
+  if (auth.mode === 'local') return {'X-RepoRadar-Mode': 'local', 'X-RepoRadar-Key': localKey ?? ''};
   return {'X-RepoRadar-Mode': auth.mode};
 }
+// En modo local el servidor imprime un enlace con ?key=. La clave se guarda en el navegador y se quita de la barra
+// de direcciones. Deja de valer cuando el servidor se reinicia.
+if (params.has('key')) {
+  localStorage.setItem('rr95key', params.get('key')); params.delete('key');
+  history.replaceState(null, '', location.pathname + (String(params) && '?' + params));
+}
+const localKey = localStorage.getItem('rr95key');
 async function connect(a, remember) {
   auth = a; data = null; lastUpdated = 0; selected = null; prev.clear();
   const ok = await poll(false, true);
@@ -394,19 +462,24 @@ $('#btnDemo').onclick = () => connect({mode: 'demo'}, false);
 $('#btnLocal').onclick = () => connect({mode: 'local'}, true);
 $('#btnLogout').onclick = logout;
 $('#miLogout').onclick = logout;
+$('#mbLogout').onclick = logout;
 
 /* ---------- data ---------- */
-const isBot = r => !r.private && r.clone_uniques >= 5 && r.view_uniques <= Math.max(1, r.clone_uniques / 8);
+// Un número a null es "no se sabe": se pinta como -- y nunca como 0.
+const num = v => v ?? '--';
+const when = s => new Date(s * 1000).toLocaleString('es-ES', {dateStyle: 'short', timeStyle: 'short'});
+const isBot = r => !r.private && r.clone_uniques >= 5 && r.view_uniques != null && r.view_uniques <= Math.max(1, r.clone_uniques / 8);
 function last14() {
   const out = [], d = new Date(); d.setUTCHours(0, 0, 0, 0);
   for (let i = 13; i >= 0; i--) out.push(new Date(d - i * 864e5).toISOString().slice(0, 10));
   return out;
 }
 function spark(r) {
+  if (r.clones == null) return '--';
   const m = new Map(r.clone_days.map(x => [x.timestamp.slice(0, 10), x.count]));
   const vals = last14().map(d => m.get(d) || 0), max = Math.max(1, ...vals);
-  return '<span style="display:inline-flex;align-items:flex-end;gap:1px;height:12px">' +
-    vals.map(v => `<i style="display:block;width:4px;height:${Math.max(1, Math.round(v / max * 12))}px;background:${v ? '#000080' : '#c0c0c0'}"></i>`).join('') + '</span>';
+  return '<span class="spark">' +
+    vals.map(v => `<i${v ? ' class="on"' : ''} style="height:${Math.max(1, Math.round(v / max * 12))}px"></i>`).join('') + '</span>';
 }
 const visible = () => !data ? [] : data.repos.filter(r => filter === 'all' || (filter === 'pub' ? !r.private : r.private));
 const recent = r => r.clone_days.slice(-3).reduce((s, d) => s + d.count, 0);
@@ -440,13 +513,15 @@ function render() {
     const changed = p && (p.clones !== r.clones || p.views !== r.views || p.clone_uniques !== r.clone_uniques);
     const [owner, short] = r.name.split('/');
     const label = r.owned ? esc(short) : `<span class="owner">${esc(owner)}/</span>${esc(short)}`;
-    const note = r.no_access ? '<span class="tag na" title="El token no tiene permiso para leer el tráfico de este repo">Sin acceso</span>'
-               : isBot(r) ? '<span class="tag bot">Bot?</span>' : '';
+    const unread = 'GitHub no respondió en la última lectura. ' +
+      (r.stale_since ? `Estos números son del ${when(r.stale_since)}.` : 'Lo que falta aparece como --.');
+    const note = (r.no_access ? '<span class="tag na" title="El token no tiene permiso para leer el tráfico de este repo">Sin acceso</span> '
+               : r.failed ? `<span class="tag na" title="${unread}">Sin leer</span> ` : '') + (isBot(r) ? '<span class="tag bot">Bot?</span>' : '');
     return `<tr data-name="${esc(r.name)}" class="${selected === r.name ? 'sel' : ''} ${changed ? 'flash' : ''}">
       <td><span class="ico">${r.private ? '🔒' : '📁'}</span>${label}</td>
       <td>${r.private ? '<span class="tag priv">Privado</span>' : 'Público'}${r.fork ? ' (fork)' : ''}</td>
-      <td class="num">${r.clones}</td><td class="num">${r.clone_uniques}</td>
-      <td class="num">${r.views}</td><td class="num">${r.view_uniques}</td>
+      <td class="num">${num(r.clones)}</td><td class="num">${num(r.clone_uniques)}</td>
+      <td class="num">${num(r.views)}</td><td class="num">${num(r.view_uniques)}</td>
       <td>${spark(r)}</td><td>${note}</td></tr>`;
   }).join('') : '<tr><td colspan="8">No hay repos con permiso de escritura en esta cuenta.</td></tr>';
   $$('#rows tr[data-name]').forEach(tr => tr.onclick = () => { selected = selected === tr.dataset.name ? null : tr.dataset.name; render(); });
@@ -460,6 +535,7 @@ function drawChart() {
   if (!data) return;
   const src = selected ? data.repos.filter(r => r.name === selected) : visible();
   $('#chartTitle').textContent = 'Gráfico - Clones por día - ' + (selected ? selected.split('/')[1] : FILTER_NAME[filter]);
+  if (src.every(r => r.clones == null)) { $('#chart').innerHTML = '<span style="margin:auto">Sin datos</span>'; return; }
   const days = last14(), c = new Map(), u = new Map();
   src.forEach(r => r.clone_days.forEach(d => { const k = d.timestamp.slice(0, 10); c.set(k, (c.get(k) || 0) + d.count); u.set(k, (u.get(k) || 0) + d.uniques); }));
   const max = Math.max(1, ...days.map(d => c.get(d) || 0));
@@ -467,16 +543,21 @@ function drawChart() {
     days.map(d => {
       const cv = c.get(d) || 0, uv = u.get(d) || 0;
       return `<div class="bar" title="${d}: ${cv} clones, ${uv} únicos"><div class="val">${cv || ''}</div>
-        <div class="col" style="height:calc(${cv / max * 100}% - 14px)"></div>
-        <div class="col u" style="height:calc(${uv / max * 100}% - 14px)"></div>
+        <div class="col" style="height:calc((100% - 14px) * ${cv / max})"></div>
+        <div class="col u" style="height:calc((100% - 14px) * ${uv / max})"></div>
         <div class="lbl">${d.slice(8)}</div></div>`;
     }).join('');
 }
 
-$$('[data-filter]').forEach(b => b.onclick = () => {
-  filter = b.dataset.filter; selected = null;
-  $$('[data-filter]').forEach(x => x.classList.toggle('on', x === b)); render();
-});
+function setFilter(f) {   // está en la barra de herramientas y en el menú Ver
+  filter = f; selected = null;
+  $$('[data-filter]').forEach(b => {
+    const on = b.dataset.filter === f;
+    if (b.hasAttribute('aria-checked')) b.setAttribute('aria-checked', on); else b.classList.toggle('on', on);
+  });
+  render();
+}
+$$('[data-filter]').forEach(b => b.onclick = () => setFilter(b.dataset.filter));
 $$('th').forEach(th => th.onclick = () => {
   const k = th.dataset.sort; if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = k === 'name' ? 1 : -1; } render();
 });
@@ -493,6 +574,9 @@ setInterval(() => {
   $('#stNext').textContent = loading ? 'Leyendo GitHub...' : data ? `Próximo: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '--';
 }, 250);
 
+// Espera tras un fallo: un minuto, o un cuarto de hora si GitHub dice que se agotó el límite.
+const RETRY_MS = 60e3, RETRY_LIMIT_MS = 900e3;
+
 async function poll(force = false, interactive = false) {
   if (!auth || loading) return false;
   clearTimeout(pollTimer);
@@ -504,6 +588,7 @@ async function poll(force = false, interactive = false) {
     if (!r.ok) {
       if (interactive || r.status === 401) { showError('No se pudo conectar: ' + (d.error || r.status)); if (r.status === 401 && !interactive) logout(); }
       $('#stMsg').textContent = '⚠ ' + (d.error || 'error ' + r.status);
+      nextAt = Date.now() + (r.status === 429 ? RETRY_LIMIT_MS : RETRY_MS);
       return false;
     }
     if (d.updated_at !== lastUpdated) {
@@ -511,10 +596,13 @@ async function poll(force = false, interactive = false) {
       data = d; lastUpdated = d.updated_at; render(); setTimeout(() => prev.clear(), 2000);
     }
     nextAt = Date.now() + d.next_refresh_secs * 1000;
-    $('#stMsg').textContent = (d.demo ? 'Datos de demostración' : 'Datos de GitHub') + ' de las ' + new Date(d.updated_at * 1000).toLocaleTimeString('es-ES');
+    const unread = d.repos.filter(x => x.failed).length;
+    $('#stMsg').textContent = (d.demo ? 'Datos de demostración' : 'Datos de GitHub') + ' de las ' + new Date(d.updated_at * 1000).toLocaleTimeString('es-ES') +
+      (unread ? ` · ⚠ ${unread} repo(s) sin leer` : '');
     return true;
   } catch {
     $('#stMsg').textContent = '⚠ Sin conexión con el servidor';
+    nextAt = Date.now() + RETRY_MS;
     if (interactive) showError('Sin conexión con el servidor de RepoRadar.');
     return false;
   } finally {
@@ -525,13 +613,17 @@ async function poll(force = false, interactive = false) {
 const refreshNow = () => poll(true, true);
 $('#btnRefresh').onclick = refreshNow;
 $('#miRefresh').onclick = refreshNow;
+$('#mbRefresh').onclick = refreshNow;
 
 /* ---------- boot ---------- */
 (async () => {
   focusWin($('#wMain'));
-  try { const cfg = await (await fetch('/api/config')).json(); if (cfg.local_gh) $('#btnLocal').style.display = ''; } catch {}
+  if (localKey) try {
+    const cfg = await (await fetch('/api/config', {headers: {'X-RepoRadar-Key': localKey}})).json();
+    if (cfg.local_gh) $('#btnLocal').style.display = '';
+  } catch {}
   // Parámetros útiles para capturas: ?demo=1&filter=pub&chart=1&select=nombre
-  if (params.get('filter') in FILTER_NAME) { filter = params.get('filter'); $$('[data-filter]').forEach(x => x.classList.toggle('on', x.dataset.filter === filter)); }
+  if (params.get('filter') in FILTER_NAME) setFilter(params.get('filter'));
   const saved = params.has('demo') ? {mode: 'demo'} : loadAuth();
   if (saved && await connect(saved, !!localStorage.getItem('rr95'))) {
     if (params.get('select')) { selected = data.repos.find(r => r.name.endsWith('/' + params.get('select')))?.name ?? null; render(); }

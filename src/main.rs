@@ -19,7 +19,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    net::SocketAddr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -33,8 +33,8 @@ struct Config {
     ttl: Duration,
     /// Mínimo entre dos actualizaciones forzadas del mismo usuario.
     min_force: Duration,
-    /// Permite usar la sesión del `gh` CLI del servidor, solo desde 127.0.0.1.
-    local_gh: bool,
+    /// Hash de la clave que permite usar la sesión del `gh` CLI del servidor. `None` = modo apagado.
+    local_key: Option<String>,
 }
 
 struct Entry {
@@ -62,8 +62,8 @@ struct StatsResponse {
 
 #[derive(Deserialize)]
 struct StatsQuery {
-    #[serde(default)]
-    force: bool,
+    /// Texto y no `bool`: serde solo entiende `true`/`false` en la URL y rechazaría `?force=1`.
+    force: Option<String>,
 }
 
 fn env_flag(name: &str) -> bool {
@@ -90,11 +90,35 @@ fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha256::digest(token.as_bytes()))
+}
+
+/// Clave aleatoria para el modo local. Se crea una nueva en cada arranque.
+fn new_local_key() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::getrandom(&mut bytes).expect("el sistema no da números aleatorios");
+    hex(&bytes)
+}
+
+/// El modo local abre los repos del dueño del servidor, así que exige venir de este equipo **y** traer
+/// la clave impresa al arrancar. La IP sola no basta: un proxy en la misma máquina, que atiende a gente
+/// de fuera, también se conecta desde 127.0.0.1.
+fn check_local(cfg: &Config, headers: &HeaderMap, peer: SocketAddr) -> Result<(), &'static str> {
+    let Some(expected) = &cfg.local_key else {
+        return Err("el modo local está desactivado en este servidor");
+    };
+    if !peer.ip().is_loopback() {
+        return Err("el modo local solo funciona desde este mismo equipo");
+    }
+    match headers.get("x-reporadar-key").and_then(|v| v.to_str().ok()) {
+        Some(key) if hash(key) == *expected => Ok(()),
+        _ => Err("para usar la sesión de gh, abre el enlace con clave que el servidor muestra al arrancar"),
+    }
 }
 
 async fn gh_cli_token() -> Result<String, String> {
@@ -127,18 +151,7 @@ async fn resolve_auth(
         return Ok(Auth::Demo);
     }
     if mode == "local" {
-        if !st.cfg.local_gh {
-            return Err(error(
-                StatusCode::FORBIDDEN,
-                "el modo local está desactivado en este servidor",
-            ));
-        }
-        if !peer.ip().is_loopback() {
-            return Err(error(
-                StatusCode::FORBIDDEN,
-                "el modo local solo funciona desde este mismo equipo",
-            ));
-        }
+        check_local(&st.cfg, headers, peer).map_err(|m| error(StatusCode::FORBIDDEN, m))?;
         return gh_cli_token()
             .await
             .map(Auth::Token)
@@ -176,6 +189,7 @@ async fn stats(
         Err(r) => return r,
     };
     let key = hash(&token);
+    let force = matches!(q.force.as_deref(), Some("1" | "true"));
 
     // Un candado por usuario: si llegan dos peticiones a la vez, solo una va a GitHub.
     let lock = st
@@ -189,7 +203,7 @@ async fn stats(
 
     if let Some(e) = st.cache.lock().await.get(&key) {
         let age = e.fetched.elapsed();
-        let keep = if q.force {
+        let keep = if force {
             age < st.cfg.min_force
         } else {
             age < st.cfg.ttl
@@ -206,10 +220,13 @@ async fn stats(
     }
 
     match Gh::new(st.http.clone(), token).report().await {
-        Ok(report) => {
-            let report = Arc::new(report);
+        Ok(mut report) => {
             let updated_at = now();
             let mut cache = st.cache.lock().await;
+            if let Some(last) = cache.get(&key) {
+                keep_last_good(&mut report, last);
+            }
+            let report = Arc::new(report);
             cache.retain(|_, e| e.fetched.elapsed() < Duration::from_secs(3600));
             cache.insert(
                 key,
@@ -234,16 +251,42 @@ async fn stats(
         }
         Err(GhError::Unauthorized(m)) => error(StatusCode::UNAUTHORIZED, m),
         Err(GhError::RateLimited(m)) => error(StatusCode::TOO_MANY_REQUESTS, m),
-        Err(GhError::Other(m)) => error(StatusCode::BAD_GATEWAY, m),
+        Err(GhError::Forbidden(m) | GhError::Other(m)) => error(StatusCode::BAD_GATEWAY, m),
+    }
+}
+
+/// Completa los repos que no se pudieron leer con los números de la última lectura buena.
+fn keep_last_good(report: &mut Report, last: &Entry) {
+    for repo in report.repos.iter_mut().filter(|r| r.failed) {
+        let Some(old) = last.report.repos.iter().find(|r| r.name == repo.name) else {
+            continue;
+        };
+        let mut filled = false;
+        if repo.clones.is_none() && old.clones.is_some() {
+            repo.clones = old.clones;
+            repo.clone_uniques = old.clone_uniques;
+            repo.clone_days = old.clone_days.clone();
+            filled = true;
+        }
+        if repo.views.is_none() && old.views.is_some() {
+            repo.views = old.views;
+            repo.view_uniques = old.view_uniques;
+            filled = true;
+        }
+        if filled {
+            // Si aquellos números ya venían de antes, se conserva su fecha original.
+            repo.stale_since = old.stale_since.or(Some(last.updated_at));
+        }
     }
 }
 
 async fn config(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> impl IntoResponse {
     Json(json!({
-        "local_gh": st.cfg.local_gh && peer.ip().is_loopback(),
+        "local_gh": check_local(&st.cfg, &headers, peer).is_ok(),
         "ttl_secs": st.cfg.ttl.as_secs(),
         "max_repos": github::MAX_REPOS,
     }))
@@ -277,11 +320,13 @@ async fn main() {
         .parse()
         .expect("REPORADAR_ADDR no es una dirección válida (ej. 0.0.0.0:7095)");
 
+    let local_key = env_flag("REPORADAR_LOCAL_GH").then(new_local_key);
     let state = AppState {
         cfg: Config {
-            ttl: env_secs("REPORADAR_TTL_SECS", 120),
+            // GitHub solo renueva el tráfico cada hora: leer más a menudo gasta límite sin dar datos nuevos.
+            ttl: env_secs("REPORADAR_TTL_SECS", 900),
             min_force: env_secs("REPORADAR_MIN_FORCE_SECS", 20),
-            local_gh: env_flag("REPORADAR_LOCAL_GH"),
+            local_key: local_key.as_deref().map(hash),
         },
         http: reqwest::Client::builder()
             .user_agent(concat!("reporadar95/", env!("CARGO_PKG_VERSION")))
@@ -300,8 +345,18 @@ async fn main() {
         .with_state(state.clone());
 
     println!("[reporadar95] escuchando en http://{addr}");
-    if state.cfg.local_gh {
-        println!("[reporadar95] modo local con gh activado (solo desde 127.0.0.1)");
+    if let Some(key) = local_key {
+        let mut link = addr;
+        if addr.ip().is_unspecified() {
+            link.set_ip(match addr.ip() {
+                IpAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+                IpAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
+            });
+        }
+        println!(
+            "[reporadar95] modo local con gh activado; ábrelo en este equipo con este enlace:"
+        );
+        println!("[reporadar95]   http://{link}/?key={key}");
     }
     let listener = tokio::net::TcpListener::bind(addr)
         .await

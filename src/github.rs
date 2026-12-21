@@ -9,11 +9,14 @@ const API: &str = "https://api.github.com";
 /// Límite de repos que se consultan por usuario (cada repo cuesta 2 peticiones).
 pub const MAX_REPOS: usize = 300;
 const CONCURRENCY: usize = 8;
+const LIMIT_MSG: &str = "límite de peticiones de GitHub agotado; espera un rato";
 
 #[derive(Debug)]
 pub enum GhError {
-    /// Token ausente, caducado o sin permisos.
+    /// Token ausente o caducado.
     Unauthorized(String),
+    /// El token vale, pero no tiene permiso para este recurso.
+    Forbidden(String),
     /// Límite de peticiones de GitHub agotado.
     RateLimited(String),
     Other(String),
@@ -22,9 +25,10 @@ pub enum GhError {
 impl std::fmt::Display for GhError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            GhError::Unauthorized(m) | GhError::RateLimited(m) | GhError::Other(m) => {
-                f.write_str(m)
-            }
+            GhError::Unauthorized(m)
+            | GhError::Forbidden(m)
+            | GhError::RateLimited(m)
+            | GhError::Other(m) => f.write_str(m),
         }
     }
 }
@@ -42,13 +46,18 @@ pub struct Repo {
     pub private: bool,
     pub fork: bool,
     pub owned: bool,
-    pub clones: u64,
-    pub clone_uniques: u64,
-    pub views: u64,
-    pub view_uniques: u64,
+    /// `None` = no se sabe (sin acceso o lectura fallida). Nunca se sustituye por 0.
+    pub clones: Option<u64>,
+    pub clone_uniques: Option<u64>,
+    pub views: Option<u64>,
+    pub view_uniques: Option<u64>,
     pub clone_days: Vec<Day>,
     /// GitHub negó el acceso al tráfico (p. ej. token fine-grained sin "Administration: read").
     pub no_access: bool,
+    /// La última lectura falló, entera o en parte (tiempo agotado, límite, error de GitHub).
+    pub failed: bool,
+    /// Si hay números de una lectura anterior, cuándo se hizo (segundos Unix).
+    pub stale_since: Option<u64>,
 }
 
 #[derive(Clone, Serialize, Default)]
@@ -113,21 +122,29 @@ impl Gh {
             .get("x-ratelimit-remaining")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse().ok());
+        let retry_after = res.headers().contains_key("retry-after");
         let status = res.status();
-        let body: Value = res.json().await.unwrap_or(Value::Null);
-        let msg = body["message"].as_str().unwrap_or("").to_string();
-        match status {
-            s if s.is_success() => Ok((body, remaining)),
-            StatusCode::UNAUTHORIZED => {
-                Err(GhError::Unauthorized("token inválido o caducado".into()))
-            }
-            StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS if remaining == Some(0) => {
-                Err(GhError::RateLimited(
-                    "límite de peticiones de GitHub agotado; espera un rato".into(),
-                ))
-            }
-            s => Err(GhError::Other(format!("GitHub respondió {s}: {msg}"))),
+        let body = res.json::<Value>().await;
+        if status.is_success() {
+            // Una respuesta cortada a medias es un fallo, no un informe a cero.
+            return body
+                .map(|b| (b, remaining))
+                .map_err(|e| GhError::Other(format!("respuesta incompleta de GitHub: {e}")));
         }
+        let body = body.unwrap_or(Value::Null);
+        let msg = body["message"].as_str().unwrap_or("");
+        // GitHub usa 403 para "sin permiso" y también para sus límites (el horario y el secundario).
+        let limited =
+            remaining == Some(0) || retry_after || msg.to_ascii_lowercase().contains("rate limit");
+        Err(match status {
+            StatusCode::UNAUTHORIZED => GhError::Unauthorized("token inválido o caducado".into()),
+            StatusCode::TOO_MANY_REQUESTS => GhError::RateLimited(LIMIT_MSG.into()),
+            StatusCode::FORBIDDEN if limited => GhError::RateLimited(LIMIT_MSG.into()),
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {
+                GhError::Forbidden(format!("GitHub respondió {status}: {msg}"))
+            }
+            s => GhError::Other(format!("GitHub respondió {s}: {msg}")),
+        })
     }
 
     pub async fn user(&self) -> Result<User, GhError> {
@@ -181,7 +198,9 @@ impl Gh {
                     );
                     let (c, v) = tokio::join!(self.get(&cpath), self.get(&vpath));
                     let rate = c.as_ref().ok().and_then(|x| x.1);
-                    let no_access = c.is_err() || v.is_err();
+                    let denied = |r: &Result<_, GhError>| matches!(r, Err(GhError::Forbidden(_)));
+                    let no_access = denied(&c) || denied(&v);
+                    let failed = !no_access && (c.is_err() || v.is_err());
                     let c = c.map(|x| x.0).unwrap_or(Value::Null);
                     let v = v.map(|x| x.0).unwrap_or(Value::Null);
                     let repo = Repo {
@@ -189,12 +208,14 @@ impl Gh {
                         name: it.full_name,
                         private: it.private,
                         fork: it.fork,
-                        clones: c["count"].as_u64().unwrap_or(0),
-                        clone_uniques: c["uniques"].as_u64().unwrap_or(0),
-                        views: v["count"].as_u64().unwrap_or(0),
-                        view_uniques: v["uniques"].as_u64().unwrap_or(0),
+                        clones: c["count"].as_u64(),
+                        clone_uniques: c["uniques"].as_u64(),
+                        views: v["count"].as_u64(),
+                        view_uniques: v["uniques"].as_u64(),
                         clone_days: serde_json::from_value(c["clones"].clone()).unwrap_or_default(),
                         no_access,
+                        failed,
+                        stale_since: None,
                     };
                     (repo, rate)
                 }
