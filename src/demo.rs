@@ -91,12 +91,12 @@ pub fn report() -> Report {
                 private,
                 fork: false,
                 owned: true,
-                clones,
-                clone_uniques,
-                views: view_uniques * (1 + rng.next(3)),
-                view_uniques,
+                clones: Some(clones),
+                clone_uniques: Some(clone_uniques),
+                views: Some(view_uniques * (1 + rng.next(3))),
+                view_uniques: Some(view_uniques),
                 clone_days,
-                no_access: false,
+                ..Default::default()
             }
         })
         .collect::<Vec<_>>();

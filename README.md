@@ -44,12 +44,12 @@ GitHub guarda cuántas veces se clona y se visita cada repositorio durante **14 
 | | |
 |---|---|
 | 👥 **Multiusuario** | Cada visitante se conecta con su token. El servidor no guarda ningún token, solo su hash como clave de caché. |
-| ⚡ **Casi en tiempo real** | Se actualiza solo cada 2 minutos y hay un botón para forzar la lectura. Si dos peticiones llegan a la vez, solo una va a GitHub. |
+| ⚡ **Siempre al día** | Se actualiza solo cada 15 minutos (GitHub renueva los datos cada hora) y hay un botón para forzar la lectura. Si dos peticiones llegan a la vez, solo una va a GitHub. |
 | 🤖 **Detector de bots** | Marca los repos con muchos clonadores únicos y casi ninguna visita web. |
 | 📊 **Gráfico de 14 días** | Clones y únicos por día, de todos los repos o del repo que selecciones. |
 | 🔢 **Rango honesto** | Los únicos entre repos no se pueden sumar, así que se muestra el rango *mín–máx*. |
 | 🧪 **Modo demo** | Datos inventados, sin token. Ideal para probarlo. |
-| 💻 **Modo local con `gh`** | Si lo ejecutas en tu equipo, puede usar tu sesión de GitHub CLI (solo desde `127.0.0.1`). |
+| 💻 **Modo local con `gh`** | Si lo ejecutas en tu equipo, puede usar tu sesión de GitHub CLI (solo desde `127.0.0.1` y con la clave que imprime al arrancar). |
 | 🪟 **Windows 95 de verdad** | Ventanas que se mueven, maximizan y minimizan, barra de tareas, menú Inicio y relieves biselados. |
 | 📦 **Un solo binario** | El HTML va dentro del ejecutable. Imagen Docker *distroless* sin root. |
 
@@ -88,6 +88,8 @@ REPORADAR_LOCAL_GH=1 cargo run --release          # Linux / macOS
 $env:REPORADAR_LOCAL_GH=1; cargo run --release    # PowerShell
 ```
 
+Al arrancar, la consola muestra un enlace con una clave (`http://127.0.0.1:7095/?key=…`). Ábrelo y pulsa *Usar sesión de gh*. La clave cambia en cada arranque, así que la próxima vez tendrás que abrir el enlace nuevo.
+
 ### 3. Con Docker
 
 ```bash
@@ -104,9 +106,9 @@ Todo se configura con variables de entorno:
 | Variable | Por defecto | Qué hace |
 |---|---|---|
 | `REPORADAR_ADDR` | `127.0.0.1:7095` (`0.0.0.0:7095` en Docker) | Dirección y puerto donde escucha el servidor. |
-| `REPORADAR_TTL_SECS` | `120` | Segundos que se reutiliza el informe de un usuario. |
+| `REPORADAR_TTL_SECS` | `900` | Segundos que se reutiliza el informe de un usuario. Bajarlo gasta más peticiones sin dar datos nuevos: GitHub los renueva cada hora. |
 | `REPORADAR_MIN_FORCE_SECS` | `20` | Tiempo mínimo entre dos actualizaciones forzadas del mismo usuario. |
-| `REPORADAR_LOCAL_GH` | *(apagado)* | `1` activa el botón *Usar sesión de gh*, que solo funciona desde loopback. |
+| `REPORADAR_LOCAL_GH` | *(apagado)* | `1` activa el botón *Usar sesión de gh*, que solo funciona desde loopback y con el enlace con clave que se imprime al arrancar. |
 
 Parámetros de URL, útiles para demos y capturas: `?demo=1`, `&filter=pub|priv`, `&chart=1`, `&select=<repo>`.
 
@@ -125,9 +127,9 @@ flowchart TB
         R["Router Axum<br/>/ · /api/config · /api/stats · /healthz"]
         A{"resolve_auth()"}
         D["demo.rs<br/>datos inventados"]
-        L["gh auth token<br/>(solo loopback)"]
+        L["gh auth token<br/>(solo loopback + clave)"]
         LK["Candado por usuario<br/>tokio::Mutex"]
-        C[("Caché en memoria<br/>clave = SHA-256(token)<br/>TTL 120 s")]
+        C[("Caché en memoria<br/>clave = SHA-256(token)<br/>TTL 15 min")]
         G["github.rs<br/>cliente reqwest + rustls<br/>8 peticiones en paralelo"]
         R --> A
         A -- "X-RepoRadar-Mode: demo" --> D
@@ -144,7 +146,7 @@ flowchart TB
         TV["GET /repos/:r/traffic/views"]
     end
 
-    UI -- "fetch cada ~2 min<br/>+ botón Actualizar" --> R
+    UI -- "fetch cada 15 min<br/>+ botón Actualizar" --> R
     G --> U & RP
     G -- "2 por repo" --> TC & TV
 ```
@@ -196,12 +198,14 @@ classDiagram
         +bool private
         +bool fork
         +bool owned
-        +u64 clones
-        +u64 clone_uniques
-        +u64 views
-        +u64 view_uniques
+        +Option~u64~ clones
+        +Option~u64~ clone_uniques
+        +Option~u64~ views
+        +Option~u64~ view_uniques
         +Vec~Day~ clone_days
         +bool no_access
+        +bool failed
+        +Option~u64~ stale_since
     }
     class Day {
         +String timestamp
@@ -238,7 +242,7 @@ flowchart TB
     end
 
     subgraph Local["💻 Uso local"]
-        B["Navegador"] -- "127.0.0.1:7095" --> SL["reporadar95<br/>REPORADAR_LOCAL_GH=1"]
+        B["Navegador"] -- "127.0.0.1:7095<br/>+ clave" --> SL["reporadar95<br/>REPORADAR_LOCAL_GH=1"]
         SL -. "gh auth token" .-> GHCLI["gh CLI"]
     end
 
@@ -249,7 +253,7 @@ flowchart TB
     SL -- "HTTPS" --> GH
 ```
 
-Detrás de un proxy, la conexión siempre llega desde la IP del proxy y nunca desde loopback. Por eso el **modo local queda desactivado automáticamente** aunque alguien ponga `REPORADAR_LOCAL_GH=1` en el contenedor.
+Un proxy instalado en la misma máquina también se conecta desde `127.0.0.1`, así que la IP no basta para distinguirte de un visitante de Internet. Por eso el **modo local exige además una clave** que solo aparece en la consola del servidor. Aun así, no hace falta activar `REPORADAR_LOCAL_GH` en un servidor público.
 
 ## Flujo de una petición
 
@@ -266,7 +270,7 @@ sequenceDiagram
     UI->>S: GET /api/stats<br/>Authorization: Bearer ghp_…
     S->>S: clave = SHA-256(token)
     S->>S: espera el candado de esa clave
-    S->>C: ¿informe con menos de 120 s?
+    S->>C: ¿informe con menos de 15 min?
     alt en caché
         C-->>S: Report
         S-->>UI: 200 {cached: true, next_refresh_secs}
@@ -281,6 +285,7 @@ sequenceDiagram
             S->>G: GET /repos/:r/traffic/views
         end
         G-->>S: count, uniques, días
+        S->>S: completa lo que falló con la lectura anterior
         S->>C: guarda Report (y borra entradas de más de 1 h)
         S-->>UI: 200 {cached: false, …}
     end
@@ -313,7 +318,9 @@ GitHub permite **5.000 peticiones por hora** por token. Una lectura completa cue
 1 (/user) + ⌈repos / 100⌉ (listado) + 2 × repos (clones + vistas)
 ```
 
-Con 38 repos son **78 peticiones**. Con el TTL de 120 s salen como mucho 30 lecturas por hora, es decir, **≈ 2.340 peticiones/h**, menos de la mitad del límite. La barra de estado muestra cuántas te quedan (`API: 4923`).
+Con 38 repos son **78 peticiones** y con el máximo de 300 son **604**. Con el TTL de 15 minutos salen como mucho 4 lecturas automáticas por hora, es decir, **312** y **2.416 peticiones/h**: menos de la mitad del límite en los dos casos. Leer más a menudo no serviría de nada, porque GitHub renueva los datos cada hora. La barra de estado muestra cuántas te quedan (`API: 4923`).
+
+Si una lectura falla, la interfaz espera 1 minuto antes de reintentar, o 15 minutos si GitHub avisa de que se agotó el límite.
 
 ```mermaid
 pie showData title Peticiones por lectura (38 repos)
@@ -328,9 +335,9 @@ stateDiagram-v2
     direction LR
     [*] --> Vacía
     Vacía --> Fresca: lectura de GitHub
-    Fresca --> Fresca: GET sin force (menos de 120 s)
+    Fresca --> Fresca: GET sin force (menos de 15 min)
     Fresca --> Fresca: force antes de 20 s
-    Fresca --> Caducada: pasan 120 s
+    Fresca --> Caducada: pasan 15 min
     Fresca --> Leyendo: force después de 20 s
     Caducada --> Leyendo: siguiente GET
     Leyendo --> Fresca: OK
@@ -340,11 +347,12 @@ stateDiagram-v2
 
 ## Cómo se interpretan los números
 
-- **Clones**: total de `git clone` y `git fetch` completos en 14 días. Incluye los tuyos, los de GitHub Actions y los de cualquier bot.
+- **Clones**: total de clones completos en 14 días; los `git fetch` no cuentan. Incluye los tuyos, los de GitHub Actions y los de cualquier bot.
 - **Clonadores únicos**: GitHub los cuenta **por repo**. Si un mismo bot clona 10 repos, cuenta como único en los 10, así que el total real está entre:
   - **mínimo** = el mayor número de únicos de un solo repo;
   - **máximo** = la suma de los únicos de todos los repos.
 - **Bot?**: un repo público se marca cuando tiene `únicos ≥ 5` y `visitantes web ≤ max(1, únicos / 8)`. Mucha gente clonando sin que nadie mire la página suele indicar crawlers, archivadores o escáneres.
+- **Sin leer**: GitHub no respondió al pedir ese repo. Se mantienen los números de la última lectura buena y, si no hay ninguna, aparece `--`. Un `0` siempre es un cero de verdad.
 
 ```mermaid
 quadrantChart
@@ -370,7 +378,7 @@ quadrantChart
 |---|---|
 | Sin tokens guardados | El servidor solo guarda `SHA-256(token)` como clave de caché en memoria. No escribe nada en disco ni en los logs. |
 | Token en el navegador | Va en `sessionStorage`, o en `localStorage` si marcas *Recordar*. Viaja en la cabecera `Authorization` y nunca en la URL. |
-| Modo local protegido | `X-RepoRadar-Mode: local` solo se acepta si la conexión llega desde loopback **y** está activado `REPORADAR_LOCAL_GH`. |
+| Modo local protegido | `X-RepoRadar-Mode: local` solo se acepta si está activado `REPORADAR_LOCAL_GH`, la conexión llega desde loopback **y** trae en `X-RepoRadar-Key` la clave aleatoria que se imprime en cada arranque. La página la quita de la barra de direcciones y la guarda en `localStorage`; deja de valer cuando el servidor se reinicia. |
 | Cabeceras HTTP | `Content-Security-Policy` (solo `self` y los avatares de GitHub), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `nosniff`. |
 | Salida escapada | Los nombres de repo se escapan antes de insertarlos en el HTML. |
 | Imagen mínima | Docker *distroless* con usuario `nonroot` y TLS con rustls (sin OpenSSL). |
@@ -382,10 +390,10 @@ quadrantChart
 |---|---|---|---|
 | `GET` | `/` | — | La interfaz (HTML embebido en el binario) |
 | `GET` | `/healthz` | — | `ok` |
-| `GET` | `/api/config` | — | `{ local_gh, ttl_secs, max_repos }` |
-| `GET` | `/api/stats[?force=1]` | `Authorization: Bearer <token>` · `X-RepoRadar-Mode: demo` · `X-RepoRadar-Mode: local` | `StatsResponse` (ver modelo de datos) |
+| `GET` | `/api/config` | `X-RepoRadar-Key: <clave>` (opcional) | `{ local_gh, ttl_secs, max_repos }`; `local_gh` solo es `true` con la clave correcta |
+| `GET` | `/api/stats[?force=1]` | `Authorization: Bearer <token>` · `X-RepoRadar-Mode: demo` · `X-RepoRadar-Mode: local` con `X-RepoRadar-Key: <clave>` | `StatsResponse` (ver modelo de datos) |
 
-Errores: `401` si el token no es válido, `403` si el modo local no está permitido, `429` si se agotó el límite de GitHub y `502` para otros fallos de GitHub. El cuerpo siempre es `{ "error": "…" }`.
+Errores: `401` si el token no es válido, `403` si el modo local no está permitido o falta la clave, `429` si se agotó el límite de GitHub y `502` para otros fallos de GitHub. El cuerpo siempre es `{ "error": "…" }`.
 
 ```bash
 curl -s -H "X-RepoRadar-Mode: demo" http://127.0.0.1:7095/api/stats | jq '.repos[0]'
