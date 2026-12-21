@@ -18,6 +18,7 @@
     color: #000; overflow: hidden; user-select: none;
   }
   a { color: #0000ee; }
+  [hidden] { display: none !important; }
   .raised { background: var(--face);
     box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--lt), inset -2px -2px var(--lo), inset 2px 2px var(--hi); }
   .sunken {
@@ -111,14 +112,27 @@
   .progress i { width: 8px; height: 100%; background: var(--navy); flex: none; }
 
   /* chart */
-  .chart { flex: 1; margin: 4px; background: #fff; padding: 10px 8px 4px 34px; position: relative; display: flex; align-items: flex-end; gap: 4px; min-height: 0; }
+  .group { display: flex; gap: 6px; }
+  #wChart .toolbar { gap: 6px 16px; }
+  #wChart .toolbar button { min-width: 0; }
+  #wChart .statusbar { flex-wrap: wrap; }
+  #chartTotal { flex: 1 0 auto; max-width: 100%; }
+  .chart { flex: 1; margin: 4px; background: #fff; padding: 10px 8px 4px 34px; position: relative; display: flex; align-items: flex-end; gap: 4px; min-height: 0; touch-action: pan-y; }
+  .chart:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
+  .chart.dense { gap: 1px; }
+  .chart.busy > * { opacity: .4; }
   .chart .bar { flex: 1; position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+  .chart .bar.cur { outline: 1px dotted #000; }
   .chart .bar .col { background: var(--navy); width: 100%; box-shadow: inset -1px -1px #000040, inset 1px 1px #4040c0; min-height: 1px; }
   .chart .bar .col.u { background: #008080; box-shadow: inset -1px -1px #004040, inset 1px 1px #40c0c0; position: absolute; bottom: 0; left: 25%; width: 50%; }
-  .chart .bar .lbl { position: absolute; bottom: -16px; width: 100%; text-align: center; font-size: 10px; }
+  .chart .bar .lbl { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; }
   .chart .bar .val { text-align: center; font-size: 10px; margin-bottom: 1px; }
   .chart .axis { position: absolute; left: 4px; top: 18px; bottom: 1px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: #808080; }
-  .legend95 { display: flex; gap: 12px; padding: 2px 6px 4px; }
+  .chart .msg { margin: auto; text-align: center; }
+  .unknown { background: repeating-conic-gradient(#c0c0c0 0 25%, #fff 0 50%) 0 0 / 4px 4px; }
+  .unfinished { background: repeating-conic-gradient(var(--navy) 0 25%, #fff 0 50%) 0 0 / 4px 4px !important; }
+  .tip { position: absolute; top: 2px; z-index: 1; padding: 2px 5px; background: #ffffe1; border: 1px solid #000; line-height: 1.35; white-space: nowrap; pointer-events: none; }
+  .legend95 { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 2px 6px 4px; }
   .legend95 b { display: inline-block; width: 10px; height: 10px; border: 1px solid #000; vertical-align: -1px; margin-right: 3px; }
 
   /* dialogs */
@@ -236,12 +250,28 @@
 </div>
 
 <!-- chart window -->
-<div class="win raised inactive" id="wChart" style="right:16px; bottom:44px; width:min(520px, calc(100vw - 30px)); height:300px; display:none;">
+<div class="win raised inactive" id="wChart" style="right:16px; bottom:44px; width:min(520px, calc(100vw - 30px)); height:min(350px, calc(100vh - 52px)); display:none;">
   <div class="title"><span>📊</span><span class="t" id="chartTitle">Gráfico - Clones por día</span>
     <button class="tbtn raised" data-min aria-label="Minimizar">_</button><button class="tbtn raised" data-close aria-label="Cerrar">✕</button></div>
+  <div class="toolbar">
+    <div class="group" role="group" aria-label="Qué se cuenta">
+      <button type="button" class="b95" data-metric="clones">Clones</button>
+      <button type="button" class="b95" data-metric="views">Visitas</button>
+    </div>
+    <div class="group" role="group" aria-label="Periodo" id="periods" hidden>
+      <button type="button" class="b95" data-period="14d">14 días</button>
+      <button type="button" class="b95" data-period="90d">3 meses</button>
+      <button type="button" class="b95" data-period="1y">1 año</button>
+      <button type="button" class="b95" data-period="all">Todo</button>
+    </div>
+  </div>
   <div class="chart sunken" id="chart"></div>
   <div style="height:16px"></div>
-  <div class="legend95"><span><b style="background:#000080"></b>Clones</span><span><b style="background:#008080"></b>Únicos (suma por repo)</span><span class="hint">Pincha un repo de la lista para verlo solo.</span></div>
+  <div class="legend95" id="legend"></div>
+  <div class="statusbar">
+    <div class="shallow grow" id="chartTotal"></div>
+    <div class="shallow" id="chartSince" hidden></div>
+  </div>
 </div>
 
 <!-- about -->
@@ -250,7 +280,7 @@
   <div class="dlg-body"><div class="big">ℹ️</div><div>
     <p><b>RepoRadar 95</b> v1.0</p>
     <p>Muestra quién clona y visita tus repos de GitHub, con la API oficial de tráfico.</p>
-    <p>• GitHub solo guarda los últimos <b>14 días</b>.<br>
+    <p>• GitHub solo guarda los últimos <b>14 días</b>. Si el servidor tiene el historial activado, aquí no se pierden.<br>
     • Solo hay datos de repos donde tienes <b>permiso de escritura</b>.<br>
     • Los únicos son <b>por repo</b>: entre repos no se pueden cruzar, por eso se muestra un rango.<br>
     • “Bot?” = muchos clonadores únicos y casi nadie mirando la web.<br>
@@ -273,6 +303,7 @@
           <label for="tokenInput">Token:</label>
           <input class="txt" id="tokenInput" type="password" spellcheck="false" placeholder="ghp_... o github_pat_...">
           <p style="margin-top:6px"><label class="chk"><input type="checkbox" id="rememberChk"> Recordar en este equipo</label></p>
+          <p class="hint" id="historyNote" hidden>Este servidor conserva los números diarios de tus repos para enseñar más de 14 días. Guarda el id de cada repo, pero no su nombre ni tu token.</p>
         </div>
       </div>
       <div class="dlg-btns">
@@ -339,8 +370,8 @@ $$('.win').forEach(w => {
   t.addEventListener('mousedown', e => {
     if (e.target.closest('button') || w.dataset.max) return;
     const r = w.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
-    w.style.right = w.style.bottom = 'auto';
-    const mv = ev => { w.style.left = Math.max(-200, ev.clientX - sx) + 'px'; w.style.top = Math.max(0, ev.clientY - sy) + 'px'; };
+    // La posición solo cambia al arrastrar: un simple clic no debe mover las ventanas ancladas a la derecha.
+    const mv = ev => { w.style.right = w.style.bottom = 'auto'; w.style.left = Math.max(-200, ev.clientX - sx) + 'px'; w.style.top = Math.max(0, ev.clientY - sy) + 'px'; };
     const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
     addEventListener('mousemove', mv); addEventListener('mouseup', up);
   });
@@ -436,19 +467,19 @@ if (params.has('key')) {
 }
 const localKey = localStorage.getItem('rr95key');
 async function connect(a, remember) {
-  auth = a; data = null; lastUpdated = 0; selected = null; prev.clear();
+  auth = a; data = null; hist = null; lastUpdated = 0; selected = null; prev.clear();
   const ok = await poll(false, true);
   if (ok) { saveAuth(a, remember); hideLogin(); focusWin($('#wMain')); }
   else { auth = null; }
   return ok;
 }
 function logout() {
-  auth = null; data = null; saveAuth(null); clearTimeout(pollTimer);
+  auth = null; data = null; hist = null; saveAuth(null); clearTimeout(pollTimer);
   $('#rows').innerHTML = '<tr><td colspan="8">Esperando conexión con GitHub...</td></tr>';
   $('#mainTitle').textContent = 'RepoRadar 95';
   $('#who').textContent = ''; $('#avatar').hidden = true; $('#demoBanner').style.display = 'none';
   ['#sClones', '#sUniq', '#sViews', '#sBots'].forEach(s => $(s).textContent = '----');
-  $('#chart').innerHTML = ''; $('#stMsg').textContent = 'Sesión cerrada.'; $('#stRate').textContent = 'API: --';
+  chartMessage(''); $('#stMsg').textContent = 'Sesión cerrada.'; $('#stRate').textContent = 'API: --';
   $('#tokenInput').value = '';
   showLogin();
 }
@@ -469,17 +500,16 @@ $('#mbLogout').onclick = logout;
 const num = v => v ?? '--';
 const when = s => new Date(s * 1000).toLocaleString('es-ES', {dateStyle: 'short', timeStyle: 'short'});
 const isBot = r => !r.private && r.clone_uniques >= 5 && r.view_uniques != null && r.view_uniques <= Math.max(1, r.clone_uniques / 8);
-function last14() {
-  const out = [], d = new Date(); d.setUTCHours(0, 0, 0, 0);
-  for (let i = 13; i >= 0; i--) out.push(new Date(d - i * 864e5).toISOString().slice(0, 10));
-  return out;
-}
+const DAY = 864e5, utc = day => Date.parse(day.slice(0, 10)), iso = t => new Date(t).toISOString().slice(0, 10);
+// Último día que ha dado GitHub. El de hoy no lo da hasta que termina, así que contarlo sería pintar un 0 falso.
+const lastDay = () => data.last ??= data.repos.flatMap(r => [...r.clone_days, ...r.view_days]).reduce((m, d) => Math.max(m, utc(d.timestamp)), 0)
+  || utc(iso(Date.now() - DAY));
 function spark(r) {
   if (r.clones == null) return '--';
-  const m = new Map(r.clone_days.map(x => [x.timestamp.slice(0, 10), x.count]));
-  const vals = last14().map(d => m.get(d) || 0), max = Math.max(1, ...vals);
+  const m = new Map(r.clone_days.map(x => [utc(x.timestamp), x.count]));
+  const vals = Array.from({length: 14}, (_, i) => m.get(lastDay() - (13 - i) * DAY)), max = Math.max(1, ...vals.map(v => v ?? 0));
   return '<span class="spark">' +
-    vals.map(v => `<i${v ? ' class="on"' : ''} style="height:${Math.max(1, Math.round(v / max * 12))}px"></i>`).join('') + '</span>';
+    vals.map(v => `<i${v ? ' class="on"' : ''} style="height:${v == null ? 0 : Math.max(1, Math.round(v / max * 12))}px"></i>`).join('') + '</span>';
 }
 const visible = () => !data ? [] : data.repos.filter(r => filter === 'all' || (filter === 'pub' ? !r.private : r.private));
 const recent = r => r.clone_days.slice(-3).reduce((s, d) => s + d.count, 0);
@@ -528,26 +558,185 @@ function render() {
   $('#stCount').textContent = `${rs.length} objeto(s)` + (data.truncated ? ' (límite alcanzado)' : '');
   $('#stRate').textContent = 'API: ' + (data.rate_remaining ?? '--');
   $$('th').forEach(th => th.textContent = th.textContent.replace(/ [▲▼]$/, '') + (th.dataset.sort === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''));
+  $('#periods').hidden = data.history === 'off';
+  if (data.history === 'off') period = '14d';
   drawChart();
 }
 
-function drawChart() {
-  if (!data) return;
-  const src = selected ? data.repos.filter(r => r.name === selected) : visible();
-  $('#chartTitle').textContent = 'Gráfico - Clones por día - ' + (selected ? selected.split('/')[1] : FILTER_NAME[filter]);
-  if (src.every(r => r.clones == null)) { $('#chart').innerHTML = '<span style="margin:auto">Sin datos</span>'; return; }
-  const days = last14(), c = new Map(), u = new Map();
-  src.forEach(r => r.clone_days.forEach(d => { const k = d.timestamp.slice(0, 10); c.set(k, (c.get(k) || 0) + d.count); u.set(k, (u.get(k) || 0) + d.uniques); }));
-  const max = Math.max(1, ...days.map(d => c.get(d) || 0));
-  $('#chart').innerHTML = `<div class="axis"><span>${max}</span><span>${Math.round(max / 2)}</span><span>0</span></div>` +
-    days.map(d => {
-      const cv = c.get(d) || 0, uv = u.get(d) || 0;
-      return `<div class="bar" title="${d}: ${cv} clones, ${uv} únicos"><div class="val">${cv || ''}</div>
-        <div class="col" style="height:calc((100% - 14px) * ${cv / max})"></div>
-        <div class="col u" style="height:calc((100% - 14px) * ${uv / max})"></div>
-        <div class="lbl">${d.slice(8)}</div></div>`;
-    }).join('');
+/* ---------- chart ---------- */
+const PERIODS = {'14d': 14, '90d': 90, '1y': 365, all: Infinity};
+const METRICS = {
+  clones: {n: 'clones', u: 'clone_uniques', days: 'clone_days', repos: 'clone_repos', name: 'Clones', one: 'clon', many: 'clones'},
+  views: {n: 'views', u: 'view_uniques', days: 'view_days', repos: 'view_repos', name: 'Visitas', one: 'visita', many: 'visitas'},
+};
+const inUtc = options => new Intl.DateTimeFormat('es-ES', {timeZone: 'UTC', ...options});
+const DATE = inUtc({day: 'numeric', month: 'short', year: 'numeric'}), MONTH = inUtc({month: 'short'});
+const fmt = n => n.toLocaleString('es-ES');
+const count = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+const chart = $('#chart');
+let period = '14d', metric = 'clones';
+let hist = null;             // último historial pedido: {key, days} o {key, error}; solo {key} mientras llega
+let bars = [], cur = null;   // barras pintadas y cuál se está señalando
+
+const subject = () => selected ? selected.split('/')[1] : FILTER_NAME[filter];
+function chartMessage(text) {
+  bars = []; cur = null; chart.classList.remove('busy');
+  $('#chartTitle').textContent = 'Gráfico' + (data ? ` - ${METRICS[metric].name} - ${subject()}` : '');
+  chart.innerHTML = `<span class="msg">${esc(text)}</span>`;
+  ['role', 'tabindex', 'aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'].forEach(a => chart.removeAttribute(a));
+  $('#legend').innerHTML = $('#chartTotal').textContent = ''; $('#chartSince').hidden = true;
 }
+
+// Pide el historial de lo que se está viendo, si no está ya.
+function needHistory() {
+  const query = selected ? 'repo=' + encodeURIComponent(selected) : 'filter=' + filter;
+  const key = query + '@' + data.updated_at;
+  if (hist?.key === key) return;
+  loadHistory(hist = {key}, query);
+}
+async function loadHistory(mine, query) {
+  try {
+    const r = await fetch('/api/history?' + query, {headers: headers(), cache: 'no-store'}).catch(() => { throw new Error('sin conexión con el servidor'); });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    mine.days = d.days;
+  } catch (e) { mine.error = 'No se pudo leer el historial: ' + e.message; }
+  if (hist === mine) drawChart();   // si entretanto se ha pedido otro, este ya no interesa
+}
+
+// Números de cada día: {n: total, u: únicos, repos: cuántos tienen datos}. Un día que no está es que no se sabe.
+function knownDays(src) {
+  const k = METRICS[metric], out = new Map();
+  if (period !== '14d') hist.days.forEach(d => { if (d[k.n] != null) out.set(utc(d.day), {n: d[k.n], u: d[k.u], repos: d[k.repos]}); });
+  else src.forEach(r => r[k.days].forEach(d => {
+    const t = utc(d.timestamp), x = out.get(t) ?? {n: 0, u: 0, repos: 0};
+    out.set(t, {n: x.n + d.count, u: x.u + d.uniques, repos: x.repos + 1});
+  }));
+  return out;
+}
+
+// Una barra por día hasta 100 días, por semana (de lunes a domingo) hasta dos años y por mes a partir de ahí.
+function makeBars(days, from, to) {
+  const len = (to - from) / DAY + 1, unit = len <= 100 ? 'día' : len <= 731 ? 'semana' : 'mes', out = [];
+  const start = t => {
+    const d = new Date(t);
+    if (unit === 'semana') d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+    if (unit === 'mes') d.setUTCDate(1);
+    return +d;
+  };
+  for (let t = start(from); t <= to; t += DAY) {
+    if (start(t) === t) out.push({from: t, n: null, u: null, days: 0, known: 0, repos: Infinity});
+    const b = out.at(-1), d = days.get(t);
+    b.to = t; b.days++;
+    if (d) { b.n += d.n; b.u += d.u; b.known++; b.repos = Math.min(b.repos, d.repos); }
+  }
+  out.at(-1).open = start(to + DAY) === out.at(-1).from;   // a esa semana o mes aún le quedan días
+  return [unit, out];
+}
+
+// Etiquetas del eje: el día, si son pocos; si no, dónde empieza cada mes (con el año en enero) o cada año.
+function axisLabels(unit) {
+  const slot = (chart.clientWidth - 42) / bars.length, room = Math.ceil(28 / slot);
+  const date = b => new Date(b.from), month = b => date(b).getUTCMonth();
+  if (unit === 'día' && bars.length <= 45) {
+    const step = Math.ceil(18 / slot);
+    return bars.map((b, i) => (bars.length - 1 - i) % step ? '' : date(b).getUTCDate());
+  }
+  const every = unit === 'mes' ? 12 : unit === 'semana' && slot * 4 < 28 ? 2 : 1;
+  const at = bars.map((b, i) => !i || (month(b) !== month(bars[i - 1]) && month(b) % every === 0));
+  const next = at.indexOf(true, 1);
+  if (next > 0 && next < room) at[0] = false;   // no cabrían las dos
+  return bars.map((b, i) => !at[i] ? '' : unit === 'mes' || !month(b) ? date(b).getUTCFullYear() : MONTH.format(b.from));
+}
+
+function drawChart() {
+  $$('[data-period], [data-metric]').forEach(b => {
+    const on = b.dataset.period === period || b.dataset.metric === metric;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+  if (!data || $('#wChart').style.display === 'none') return;
+  const k = METRICS[metric], src = selected ? data.repos.filter(r => r.name === selected) : visible();
+  const readable = src.filter(r => !r.no_access && (r.clones ?? r.views) != null).length;
+  if (!readable) return chartMessage('Sin datos');
+  if (period !== '14d') {
+    needHistory();
+    if (hist.error) return chartMessage(hist.error);
+    if (!hist.days) {   // mientras llega, se queda el gráfico anterior atenuado
+      if (bars.length) chart.classList.add('busy'); else chartMessage('Leyendo el historial...');
+      return;
+    }
+  }
+  const days = knownDays(src);
+  if (!days.size) return chartMessage('Sin datos');
+  const first = Math.min(...days.keys()), to = Math.max(lastDay(), ...days.keys());
+  const start = to - (PERIODS[period] - 1) * DAY;
+  let unit;
+  [unit, bars] = makeBars(days, period === '14d' ? start : Math.max(start, first), to); cur = null;
+
+  const daily = unit === 'día', few = bars.length <= 16;
+  bars.forEach(b => {
+    b.text = [b.n == null ? 'Sin datos' : count(b.n, k.one, k.many) + (daily ? ' · ' + count(b.u, 'único', 'únicos') : ''), DATE.formatRange(b.from, b.to)];
+    if (b.known && b.known < b.days) b.text.push(`Faltan ${b.days - b.known} de ${b.days} días`);
+    if (b.open) b.text.push(unit === 'mes' ? 'Mes sin terminar' : 'Semana sin terminar');
+    if (b.known && b.repos < readable) b.text.push(`Con datos de ${b.repos} de ${readable} repos`);
+  });
+  const peak = Math.max(...bars.map(b => b.n)), top = peak + peak % 2 || 2;   // par, para que la mitad del eje sea exacta
+  const labels = axisLabels(unit), height = n => `style="height:calc((100% - 14px) * ${n / top})"`;
+  const title = `${k.name} por ${unit} - ${subject()}`;
+  $('#chartTitle').textContent = 'Gráfico - ' + title;
+  chart.classList.toggle('dense', !few); chart.classList.remove('busy');
+  chart.innerHTML = `<div class="axis"><span>${fmt(top)}</span><span>${fmt(top / 2)}</span><span>0</span></div>` +
+    bars.map((b, i) => `<div class="bar${b.known < b.days ? ' unknown' : ''}">` + (b.n == null ? '' :
+      `<div class="val">${few && b.n ? fmt(b.n) : ''}</div><div class="col${b.open ? ' unfinished' : ''}" ${height(b.n)}></div>` + (daily ? `<div class="col u" ${height(b.u)}></div>` : '')) +
+      `<div class="lbl">${labels[i]}</div></div>`).join('') + '<div class="tip" id="tip" hidden></div>';
+  // Con el teclado se recorre como un control deslizante: cada flecha lleva a otra barra y se leen sus números.
+  Object.entries({role: 'slider', tabindex: 0, 'aria-label': title, 'aria-valuemin': 0, 'aria-valuemax': bars.length - 1,
+    'aria-valuenow': bars.length - 1, 'aria-valuetext': bars.at(-1).text.join(', ')}).forEach(([a, v]) => chart.setAttribute(a, v));
+
+  $('#legend').innerHTML = `<span><b style="background:#000080"></b>${k.name}</span>` +
+    (daily ? `<span><b style="background:#008080"></b>Únicos${selected ? '' : ' (suma por repo)'}</span>` : '') +
+    (bars.some(b => b.known < b.days) ? '<span><b class="unknown"></b>Faltan datos</span>' : '') +
+    (bars.at(-1).open ? `<span><b class="unfinished"></b>${unit === 'mes' ? 'Mes' : 'Semana'} sin terminar</span>` : '') +
+    `<span class="hint">${!daily ? 'Los únicos de varios días no se pueden sumar.' : selected ? '' : 'Pincha un repo de la lista para verlo solo.'}</span>`;
+  $('#chartTotal').textContent = `Total: ${count(bars.reduce((s, b) => s + b.n, 0), k.one, k.many)} · ${DATE.formatRange(Math.max(first, bars[0].from), to)}`;
+  $('#chartSince').hidden = period === '14d';
+  $('#chartSince').textContent = 'Guardado desde el ' + DATE.format(first);
+}
+
+function point(i) {   // señala una barra y enseña sus números; null quita la señal
+  if (!bars.length) return;
+  cur = i;
+  const els = chart.querySelectorAll('.bar'), tip = $('#tip');
+  els.forEach((b, n) => b.classList.toggle('cur', n === i));
+  tip.hidden = i == null;
+  if (i == null) return;
+  const [value, ...rest] = bars[i].text;
+  tip.innerHTML = `<b>${value}</b><br>` + rest.join('<br>');
+  const x = els[i].offsetLeft + els[i].offsetWidth / 2 - tip.offsetWidth / 2;
+  tip.style.left = Math.max(2, Math.min(x, chart.clientWidth - tip.offsetWidth - 2)) + 'px';
+  chart.setAttribute('aria-valuenow', i); chart.setAttribute('aria-valuetext', bars[i].text.join(', '));
+}
+chart.onpointermove = chart.onpointerdown = e => {   // la barra más cercana, aunque sean estrechas
+  if (!bars.length) return;
+  const els = chart.querySelectorAll('.bar'), left = els[0].getBoundingClientRect().left, right = els[els.length - 1].getBoundingClientRect().right;
+  point(Math.max(0, Math.min(bars.length - 1, Math.floor((e.clientX - left) / (right - left) * bars.length))));
+};
+chart.onpointerleave = e => { if (e.pointerType === 'mouse') point(null); };   // con el dedo se queda hasta tocar fuera
+document.addEventListener('pointerdown', e => { if (!chart.contains(e.target)) point(null); });
+chart.onfocus = () => { if (cur == null) point(bars.length - 1); };
+chart.onblur = () => point(null);
+chart.onkeydown = e => {
+  const last = bars.length - 1, at = cur ?? last;
+  const to = {ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: last, Escape: null}[e.key];
+  if (!bars.length || to === undefined) return;
+  e.preventDefault(); point(to && Math.max(0, Math.min(last, to)));
+};
+$$('[data-period], [data-metric]').forEach(b => b.onclick = () => {
+  period = b.dataset.period ?? period; metric = b.dataset.metric ?? metric;
+  if (hist?.error) hist = null;   // volver a pulsar lo intenta otra vez
+  drawChart();
+});
+addEventListener('resize', drawChart);
 
 function setFilter(f) {   // está en la barra de herramientas y en el menú Ver
   filter = f; selected = null;
@@ -598,7 +787,7 @@ async function poll(force = false, interactive = false) {
     nextAt = Date.now() + d.next_refresh_secs * 1000;
     const unread = d.repos.filter(x => x.failed).length;
     $('#stMsg').textContent = (d.demo ? 'Datos de demostración' : 'Datos de GitHub') + ' de las ' + new Date(d.updated_at * 1000).toLocaleTimeString('es-ES') +
-      (unread ? ` · ⚠ ${unread} repo(s) sin leer` : '');
+      (unread ? ` · ⚠ ${unread} repo(s) sin leer` : '') + (d.history === 'error' ? ' · ⚠ historial sin guardar' : '');
     return true;
   } catch {
     $('#stMsg').textContent = '⚠ Sin conexión con el servidor';
@@ -618,12 +807,15 @@ $('#mbRefresh').onclick = refreshNow;
 /* ---------- boot ---------- */
 (async () => {
   focusWin($('#wMain'));
-  if (localKey) try {
-    const cfg = await (await fetch('/api/config', {headers: {'X-RepoRadar-Key': localKey}})).json();
+  try {
+    const cfg = await (await fetch('/api/config', {headers: localKey ? {'X-RepoRadar-Key': localKey} : {}})).json();
     if (cfg.local_gh) $('#btnLocal').style.display = '';
+    $('#historyNote').hidden = !cfg.history;
   } catch {}
-  // Parámetros útiles para capturas: ?demo=1&filter=pub&chart=1&select=nombre
+  // Parámetros útiles para capturas: ?demo=1&filter=pub&chart=1&select=nombre&period=1y&metric=views
   if (params.get('filter') in FILTER_NAME) setFilter(params.get('filter'));
+  if (params.get('period') in PERIODS) period = params.get('period');
+  if (params.get('metric') in METRICS) metric = params.get('metric');
   const saved = params.has('demo') ? {mode: 'demo'} : loadAuth();
   if (saved && await connect(saved, !!localStorage.getItem('rr95'))) {
     if (params.get('select')) { selected = data.repos.find(r => r.name.endsWith('/' + params.get('select')))?.name ?? null; render(); }

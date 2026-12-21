@@ -15,7 +15,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy --locked -- -D warnings
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
       - run: cargo build --release --locked
 
   docker:
@@ -23,3 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t reporadar95 .
+      # Compilar no basta: comprueba que arranca y que puede escribir el historial en un volumen
+      - run: |
+          docker run -d --name rr95 -p 7095:7095 -v rr95:/data -e REPORADAR_DB=/data/historial.db reporadar95
+          curl -s --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:7095/api/config | grep '"history":true' || { docker logs rr95; exit 1; }

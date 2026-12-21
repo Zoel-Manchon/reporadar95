@@ -42,6 +42,9 @@ pub struct Day {
 
 #[derive(Clone, Serialize, Default)]
 pub struct Repo {
+    /// Id de GitHub: no cambia aunque el repo cambie de nombre. Es interno y no sale en la API.
+    #[serde(skip)]
+    pub id: u64,
     pub name: String,
     pub private: bool,
     pub fork: bool,
@@ -52,12 +55,20 @@ pub struct Repo {
     pub views: Option<u64>,
     pub view_uniques: Option<u64>,
     pub clone_days: Vec<Day>,
+    pub view_days: Vec<Day>,
     /// GitHub negó el acceso al tráfico (p. ej. token fine-grained sin "Administration: read").
     pub no_access: bool,
     /// La última lectura falló, entera o en parte (tiempo agotado, límite, error de GitHub).
     pub failed: bool,
     /// Si hay números de una lectura anterior, cuándo se hizo (segundos Unix).
     pub stale_since: Option<u64>,
+}
+
+impl Repo {
+    /// GitHub ha dejado leer su tráfico con este token.
+    pub fn readable(&self) -> bool {
+        !self.no_access && (self.clones.is_some() || self.views.is_some())
+    }
 }
 
 #[derive(Clone, Serialize, Default)]
@@ -78,6 +89,7 @@ pub struct Report {
 
 #[derive(Deserialize)]
 struct RepoItem {
+    id: u64,
     full_name: String,
     private: bool,
     fork: bool,
@@ -164,7 +176,11 @@ impl Gh {
                 "/user/repos?per_page=100&page={page}&sort=pushed&affiliation=owner,collaborator,organization_member"
             );
             let (v, _) = self.get(&path).await?;
-            let items: Vec<RepoItem> = serde_json::from_value(v).unwrap_or_default();
+            let items: Vec<RepoItem> = serde_json::from_value(v).map_err(|e| {
+                GhError::Other(format!(
+                    "GitHub devolvió una lista de repos inesperada: {e}"
+                ))
+            })?;
             let n = items.len();
             out.extend(items.into_iter().filter(|r| {
                 r.permissions
@@ -204,6 +220,7 @@ impl Gh {
                     let c = c.map(|x| x.0).unwrap_or(Value::Null);
                     let v = v.map(|x| x.0).unwrap_or(Value::Null);
                     let repo = Repo {
+                        id: it.id,
                         owned: it.owner.login.eq_ignore_ascii_case(&login),
                         name: it.full_name,
                         private: it.private,
@@ -213,6 +230,7 @@ impl Gh {
                         views: v["count"].as_u64(),
                         view_uniques: v["uniques"].as_u64(),
                         clone_days: serde_json::from_value(c["clones"].clone()).unwrap_or_default(),
+                        view_days: serde_json::from_value(v["views"].clone()).unwrap_or_default(),
                         no_access,
                         failed,
                         stale_since: None,
