@@ -2,12 +2,13 @@
 
 # 📡 RepoRadar 95
 
-**¿Quién clona tus repos de GitHub?** Un panel de tráfico en tiempo real, escrito en Rust y vestido de Windows 95.
+**¿Quién clona tus repos de GitHub?** Un panel de tráfico con historial, escrito en Rust y vestido de Windows 95.
 
 [![CI](https://github.com/Zoel-Manchon/reporadar95/actions/workflows/ci.yml/badge.svg)](https://github.com/Zoel-Manchon/reporadar95/actions/workflows/ci.yml)
 ![Rust](https://img.shields.io/badge/Rust-2021-000000?logo=rust)
 ![Axum](https://img.shields.io/badge/Axum-0.8-6e4a7e)
 ![Tokio](https://img.shields.io/badge/Tokio-async-232323)
+![SQLite](https://img.shields.io/badge/SQLite-historial-003B57?logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-distroless-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/licencia-MIT-008080)
 ![Win95](https://img.shields.io/badge/estilo-Windows%2095-c0c0c0)
@@ -48,9 +49,9 @@ GitHub guarda cuántas veces se clona y se visita cada repositorio durante **14 
 | ⚡ **Siempre al día** | Se actualiza solo cada 15 minutos (GitHub renueva los datos cada hora) y hay un botón para forzar la lectura. Si dos peticiones llegan a la vez, solo una va a GitHub. |
 | 🤖 **Detector de bots** | Marca los repos con muchos clonadores únicos y casi ninguna visita web. |
 | 🗄️ **Historial permanente** | GitHub olvida el tráfico a los 14 días. Con `REPORADAR_DB`, cada día se queda guardado en un archivo SQLite. Está apagado por defecto. |
-| 📊 **Gráfico de clones y visitas** | De todos los repos o del que selecciones: 14 días, 3 meses, 1 año o todo lo guardado. Los días sin datos se distinguen de los ceros. |
+| 📊 **Gráfico de clones y visitas** | De todos los repos o del que selecciones: 14 días, 3 meses, 1 año o todo lo guardado. Los días sin datos se distinguen de los ceros. Se recorre con el ratón, el dedo o el teclado. |
 | 🔢 **Rango honesto** | Los únicos entre repos no se pueden sumar, así que se muestra el rango *mín–máx*. |
-| 🧪 **Modo demo** | Datos inventados, sin token. Ideal para probarlo. |
+| 🧪 **Modo demo** | Datos inventados, con historial incluido y sin token. Ideal para probarlo. |
 | 💻 **Modo local con `gh`** | Si lo ejecutas en tu equipo, puede usar tu sesión de GitHub CLI (solo desde `127.0.0.1` y con la clave que imprime al arrancar). |
 | 🪟 **Windows 95 de verdad** | Ventanas que se mueven, maximizan y minimizan, barra de tareas, menú Inicio y relieves biselados. |
 | 📦 **Un solo binario** | El HTML va dentro del ejecutable. Imagen Docker *distroless* sin root. |
@@ -120,7 +121,7 @@ Todo se configura con variables de entorno:
 | `REPORADAR_ADDR` | `127.0.0.1:7095` (`0.0.0.0:7095` en Docker) | Dirección y puerto donde escucha el servidor. |
 | `REPORADAR_TTL_SECS` | `900` | Segundos que se reutiliza el informe de un usuario. Bajarlo gasta más peticiones sin dar datos nuevos: GitHub los renueva cada hora. |
 | `REPORADAR_MIN_FORCE_SECS` | `20` | Tiempo mínimo entre dos actualizaciones forzadas del mismo usuario. |
-| `REPORADAR_LOCAL_GH` | *(apagado)* | `1` activa el botón *Usar sesión de gh*, que solo funciona desde loopback y con el enlace con clave que se imprime al arrancar. |
+| `REPORADAR_LOCAL_GH` | *(apagado)* | `1` activa el botón *Usar sesión de gh*, que solo funciona desde loopback y con el enlace con clave que se imprime al arrancar. Junto con `REPORADAR_DB`, el servidor lee además por su cuenta cada 12 horas. |
 | `REPORADAR_DB` | *(apagado)* | Archivo donde se guarda el [historial](#historial-permanente), por ejemplo `historial.db`. Se crea si no existe. |
 
 Parámetros de URL, útiles para demos y capturas: `?demo=1`, `&filter=pub|priv`, `&chart=1`, `&select=<repo>`, `&metric=views`, `&period=90d|1y|all`.
@@ -129,7 +130,8 @@ Parámetros de URL, útiles para demos y capturas: `?demo=1`, `&filter=pub|priv`
 
 GitHub borra el tráfico a los 14 días. Si arrancas con `REPORADAR_DB=historial.db`, cada lectura guarda además los números diarios de cada repo, y en la ventana del gráfico aparecen los botones *3 meses*, *1 año* y *Todo*.
 
-- **Cuándo crece.** Cada vez que alguien abre la página. Con `REPORADAR_LOCAL_GH=1` se completa también solo, al arrancar y cada 12 horas, con tu sesión de `gh`. Sin el modo local, basta con entrar **al menos una vez cada 14 días** para no perder ninguno. Lo anterior a activarlo no se puede recuperar, salvo esos 14 días.
+- **Cuándo crece.** Cada vez que alguien abre la página, y solo con los repos de esa persona. Con `REPORADAR_LOCAL_GH=1` se completa también solo, al arrancar y cada 12 horas, con tu sesión de `gh`. Sin el modo local, basta con entrar **al menos una vez cada 14 días** para no perder ninguno. Lo anterior a activarlo no se puede recuperar, salvo esos 14 días.
+- **Cómo se ve.** Una barra por día hasta unos tres meses, por semana hasta dos años y por mes a partir de ahí.
 - **Qué guarda.** Clones, visitas y únicos de cada día, junto al id numérico del repo: ni nombres, ni usuarios, ni tokens. Como el id no cambia, el historial sigue ahí aunque renombres el repo. Aun así, trata el archivo como privado, porque con el id de un repo público se puede averiguar cuál es.
 - **Quién lo ve.** Quien pueda ver hoy el tráfico de un repo en GitHub ve todo su historial, también los días de antes de tener acceso. Nadie más.
 - **Qué no se inventa.** Un día que nunca se leyó sale rayado en gris (*Faltan datos*), no como un cero. Un día guardado solo puede crecer: una lectura a medias no lo rebaja.
@@ -153,6 +155,7 @@ flowchart TB
         A{"resolve_auth()"}
         D["demo.rs<br/>datos inventados"]
         L["gh auth token<br/>(solo loopback + clave)"]
+        T["Lectura automática<br/>cada 12 h, solo con historial<br/>y modo local"]
         LK["Candado por usuario<br/>tokio::Mutex"]
         C[("Caché en memoria<br/>clave = SHA-256(token)<br/>TTL 15 min")]
         G["github.rs<br/>cliente reqwest + rustls<br/>8 peticiones en paralelo"]
@@ -160,6 +163,7 @@ flowchart TB
         R --> A
         A -- "X-RepoRadar-Mode: demo" --> D
         A -- "X-RepoRadar-Mode: local" --> L --> LK
+        T --> LK
         A -- "Authorization: Bearer" --> LK
         LK --> C
         C -- "caducado / force" --> G
@@ -287,6 +291,7 @@ flowchart TB
     subgraph Local["💻 Uso local"]
         B["Navegador"] -- "127.0.0.1:7095<br/>+ clave" --> SL["reporadar95<br/>REPORADAR_LOCAL_GH=1"]
         SL -. "gh auth token" .-> GHCLI["gh CLI"]
+        SL --> VL[("historial.db<br/>(opcional)")]
     end
 
     GH[("api.github.com")]
@@ -370,7 +375,7 @@ GitHub permite **5.000 peticiones por hora** por token. Una lectura completa cue
 1 (/user) + ⌈repos / 100⌉ (listado) + 2 × repos (clones + vistas)
 ```
 
-Con 38 repos son **78 peticiones** y con el máximo de 300 son **604**. Con el TTL de 15 minutos salen como mucho 4 lecturas automáticas por hora, es decir, **312** y **2.416 peticiones/h**: menos de la mitad del límite en los dos casos. Leer más a menudo no serviría de nada, porque GitHub renueva los datos cada hora. La barra de estado muestra cuántas te quedan (`API: 4923`). El historial no gasta peticiones de más: aprovecha las mismas lecturas y, con el modo local, añade una cada 12 horas.
+Con 38 repos son **78 peticiones** y con el máximo de 300 son **604**. Con el TTL de 15 minutos salen como mucho 4 lecturas automáticas por hora, es decir, **312** y **2.416 peticiones/h**: menos de la mitad del límite en los dos casos. Leer más a menudo no serviría de nada, porque GitHub renueva los datos cada hora. La barra de estado muestra cuántas te quedan (`API: 4923`). El historial aprovecha esas mismas lecturas; solo con el modo local añade otra cada 12 horas.
 
 Si una lectura falla, la interfaz espera 1 minuto antes de reintentar, o 15 minutos si GitHub avisa de que se agotó el límite.
 
@@ -474,6 +479,8 @@ reporadar95/
 ├── Dockerfile         # Multi-stage → distroless nonroot
 └── Cargo.toml
 ```
+
+`cargo test` comprueba que el historial no rebaja ni inventa números y que cada persona ve solo el de sus repos.
 
 ## Limitaciones
 
